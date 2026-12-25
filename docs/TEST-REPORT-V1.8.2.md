@@ -122,3 +122,7 @@
 - 本地提交内容：源码、测试、工具（`tools/`）、`docs/`、`promo/` 源码与资源、`Assets/`、CI 工作流；`bin/obj/.workbuddy/promo/node_modules` 等保持忽略。
 - 远端历史：远端 `main` 上存在本地尚未拉取的 v1.8.1 发布提交（含 Issue #16 延迟启动值修复）；已按要求合并且保留其修复（当前 `_isInitializing` 前置保护、退出保存、延迟读数刷新均已存在）。
 - 上传目标：`https://github.com/humanfirework/FlowWheel`（`main` 分支 + `v1.8.2` tag）。
+- 实际上传与发布结果（2026-12-25）：
+  - `main` 已推送（合并提交 `38ed1f5`），标签 `v1.8.2` 已推送；GitHub Actions run `51773079405` **全部步骤成功**（Resolve version、Publish、Verify publish output、Create Release、Update Scoop manifest hash、Commit updated manifest 均 success）。
+  - Release 已发布：`https://github.com/humanfirework/FlowWheel/releases/tag/v1.8.2`，资产 `FlowWheel-Windows-x64.zip`（80,017,047 字节）。
+  - Action 已自动回写 `flowwheel.json`（hash `47694B41BCB390722B7AAA66BC0AD08F1FCA95577B5470443E85ED0DF69B75E3`，提交 `25365c7`），本地 `main` 已同步。
