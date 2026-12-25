@@ -4,7 +4,7 @@
   "homepage": "https://github.com/humanfirework/FlowWheel",
   "license": "MIT",
   "url": "https://github.com/humanfirework/FlowWheel/releases/download/v1.8.2/FlowWheel-Windows-x64.zip",
-  "hash": "D3AEC19AE2CB504B66FD4B94F80C2C335B3BFED7D4603430370E4E93A36B7E4F",
+  "hash": "47694B41BCB390722B7AAA66BC0AD08F1FCA95577B5470443E85ED0DF69B75E3",
   "bin": "FlowWheel.exe",
   "persist": "config.json",
   "shortcuts": [
