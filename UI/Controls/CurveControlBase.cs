@@ -56,6 +56,7 @@ namespace FlowWheel.UI.Controls
 
         protected virtual void OnUnloaded(object sender, RoutedEventArgs e)
         {
+            _resizeDebounceTimer?.Stop();
             if (_themeChangeHandlerAdded)
             {
                 SystemParameters.StaticPropertyChanged -= OnSystemPropertyChanged;
@@ -75,13 +76,14 @@ namespace FlowWheel.UI.Controls
         {
             if (!_isLoaded) return;
 
-            // Debounce resize events to prevent multiple redraws during window resize
-            _resizeDebounceTimer?.Stop();
-            _resizeDebounceTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(50), DispatcherPriority.Render, (s, args) =>
+            // Debounce resize events to prevent multiple redraws during window resize.
+            // Reuse a single timer instead of allocating one per SizeChanged event.
+            _resizeDebounceTimer ??= new DispatcherTimer(TimeSpan.FromMilliseconds(50), DispatcherPriority.Render, (s, args) =>
             {
-                Redraw();
                 _resizeDebounceTimer?.Stop();
+                Redraw();
             }, Dispatcher);
+            _resizeDebounceTimer.Stop();
             _resizeDebounceTimer.Start();
         }
 

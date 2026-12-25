@@ -1,0 +1,22 @@
+{
+  "name": "flowwheel-promo",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "studio": "remotion studio src/index.ts",
+    "still": "remotion still src/index.ts FlowWheelPromo",
+    "render": "remotion render src/index.ts FlowWheelPromo out/flowwheel-promo.mp4",
+    "audio": "node tools/make-audio.mjs"
+  },
+  "dependencies": {
+    "@remotion/cli": "4.0.539",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "remotion": "4.0.539"
+  },
+  "devDependencies": {
+    "@types/react": "19.2.2",
+    "@types/react-dom": "19.2.2",
+    "typescript": "5.9.3"
+  }
+}

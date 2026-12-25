@@ -9,6 +9,9 @@ namespace FlowWheel.Core
     {
         private IntPtr _hookId = IntPtr.Zero;
         private bool _disposed = false;
+        private int _ownerThreadId;
+        public int OwnerThreadId => Volatile.Read(ref _ownerThreadId);
+        private readonly object _hookStateLock = new object();
         private static IntPtr _cachedModuleHandle = IntPtr.Zero;
         private static readonly object _moduleLock = new object();
 
@@ -24,10 +27,42 @@ namespace FlowWheel.Core
         /// </summary>
         protected void InitializeHook()
         {
-            _hookId = SetHook();
+            lock (_hookStateLock)
+            {
+                Volatile.Write(ref _ownerThreadId, Environment.CurrentManagedThreadId);
+                _hookId = SetHook();
+            }
             if (_hookId == IntPtr.Zero)
             {
                 Debug.WriteLine($"Failed to install {GetType().Name}");
+            }
+        }
+
+        /// <summary>True while the low-level hook is currently installed.</summary>
+        public bool IsHookInstalled
+        {
+            get { lock (_hookStateLock) return _hookId != IntPtr.Zero; }
+        }
+
+        /// <summary>
+        /// Re-installs the hook after removing the previous one. Windows silently drops
+        /// low-level hooks (callback timeout, sleep/resume, session switch), and it can
+        /// also fail outright at startup when the machine is busy. Callers use this to
+        /// bring a dead hook back instead of leaving the app permanently broken.
+        /// </summary>
+        public virtual bool Reinstall()
+        {
+            lock (_hookStateLock)
+            {
+                if (_disposed) return false;
+                Volatile.Write(ref _ownerThreadId, Environment.CurrentManagedThreadId);
+                if (_hookId != IntPtr.Zero)
+                {
+                    NativeMethods.UnhookWindowsHookEx(_hookId);
+                    _hookId = IntPtr.Zero;
+                }
+                _hookId = SetHook();
+                return _hookId != IntPtr.Zero;
             }
         }
 
@@ -83,10 +118,13 @@ namespace FlowWheel.Core
         {
             if (!_disposed)
             {
-                if (_hookId != IntPtr.Zero)
+                lock (_hookStateLock)
                 {
-                    NativeMethods.UnhookWindowsHookEx(_hookId);
-                    _hookId = IntPtr.Zero;
+                    if (_hookId != IntPtr.Zero)
+                    {
+                        NativeMethods.UnhookWindowsHookEx(_hookId);
+                        _hookId = IntPtr.Zero;
+                    }
                 }
                 _disposed = true;
             }

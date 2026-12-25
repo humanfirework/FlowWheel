@@ -3,14 +3,22 @@
                     xmlns:s="clr-namespace:System;assembly=mscorlib">
     <s:String x:Key="WindowTitle">FlowWheel 设置</s:String>
     <s:String x:Key="AppName">FlowWheel</s:String>
+
+    <!-- Hero banner -->
+    <s:String x:Key="HeroBadge">免费且开源</s:String>
+    <s:String x:Key="HeroTagline">拖拽滚屏，顺滑如流</s:String>
+    <s:String x:Key="HeroHint">按住触发键拖动鼠标，页面跟着你的方向平滑滚动</s:String>
     
     <!-- Navigation -->
     <s:String x:Key="NavGeneral">常规</s:String>
-    <s:String x:Key="NavBehavior">行为</s:String>
+    <s:String x:Key="NavBehavior">触发与滚轮</s:String>
+    <s:String x:Key="NavMotion">手感与曲线</s:String>
     <s:String x:Key="NavFilter">应用过滤</s:String>
     <s:String x:Key="NavShortcuts">快捷键</s:String>
     <s:String x:Key="NavAbout">关于</s:String>
     <s:String x:Key="NavAdvanced">高级设置</s:String>
+    <s:String x:Key="NavGroupScroll">滚动控制</s:String>
+    <s:String x:Key="NavGroupApps">应用与快捷键</s:String>
     
     <!-- Sections -->
     <s:String x:Key="SectionLanguage">语言</s:String>
@@ -42,10 +50,12 @@
     <!-- Settings -->
     <s:String x:Key="LabelLanguage">语言</s:String>
     <s:String x:Key="LabelPerformanceMode">性能模式</s:String>
-    <s:String x:Key="DescPerformanceMode">省电模式后台占用最低，高性能模式最流畅</s:String>
+    <s:String x:Key="DescPerformanceMode">只影响 FlowWheel 自己的滚轮刷新率与悬浮动画帧率：省电更省 CPU，高性能更跟手；不会改变系统或其他软件的性能</s:String>
     <s:String x:Key="PerfPowerSaver">省电模式 (30Hz)</s:String>
     <s:String x:Key="PerfBalanced">平衡模式 (60Hz)</s:String>
     <s:String x:Key="PerfHighPerf">高性能模式 (120Hz)</s:String>
+    <s:String x:Key="PerfModeHintFormat">当前：滚轮刷新 {0} Hz · 悬浮动画上限 {1}</s:String>
+    <s:String x:Key="PerfOverlayUncapped">跟随屏幕刷新率</s:String>
     <s:String x:Key="CheckEnable">启用自动滚屏</s:String>
     <s:String x:Key="DescEnable">开启或关闭自动滚屏功能</s:String>
     <s:String x:Key="CheckStartup">开机自启动</s:String>
@@ -54,10 +64,12 @@
     <s:String x:Key="DescHideTrayIcon">隐藏后 FlowWheel 仍在后台运行，可再次运行程序打开设置</s:String>
     <s:String x:Key="TrayStatusVisible">托盘图标已显示</s:String>
     <s:String x:Key="TrayStatusHidden">托盘图标已隐藏</s:String>
+    <s:String x:Key="TrayStatusVisible.Localized">托盘图标已显示</s:String>
+    <s:String x:Key="TrayStatusHidden.Localized">托盘图标已隐藏</s:String>
     <s:String x:Key="CheckSyncScroll">多屏/分屏 同步滚动</s:String>
     <s:String x:Key="DescSyncScroll">同时滚动多个窗口</s:String>
     <s:String x:Key="CheckReadingMode">启用阅读模式</s:String>
-    <s:String x:Key="DescReadingMode">双击鼠标中键激活持续滚动</s:String>
+    <s:String x:Key="DescReadingMode">按阅读模式快捷键（默认 Ctrl+Alt+R）开始或停止持续滚动</s:String>
     <s:String x:Key="TipReadingModeSpeed">💡 提示：在阅读模式下滚动鼠标滚轮可实时调整速度 (可以更改阅读模式快捷键)</s:String>
     <s:String x:Key="LabelReadingModeHotkey">阅读模式快捷键</s:String>
     <s:String x:Key="DescReadingModeHotkey">独立于滚屏触发键的阅读模式快捷键 (如: Ctrl+Alt+R)</s:String>
@@ -147,7 +159,7 @@
     <!-- Filtering -->
     <s:String x:Key="RadioBlacklist">黑名单 (屏蔽以下)</s:String>
     <s:String x:Key="RadioWhitelist">白名单 (仅允许以下)</s:String>
-    <s:String x:Key="FilterBlacklistHelp">列表中的进程将被忽略（禁用自动滚屏）。</s:String>
+    <s:String x:Key="FilterBlacklistHelp">列表中的进程默认禁用自动滚屏。选中进程并开启“使用自定义参数”后，它会作为例外启用，并使用独立速度与死区。</s:String>
     <s:String x:Key="FilterWhitelistHelp">仅列表中的进程可使用自动滚屏功能。</s:String>
     <s:String x:Key="LabelAlipay">支付宝</s:String>
     <s:String x:Key="LabelWeChatPay">微信支付</s:String>
@@ -162,7 +174,7 @@
     <s:String x:Key="BtnCloseToTray">最小化到托盘</s:String>
     
     <!-- Dark Mode -->
-    <s:String x:Key="LabelDarkMode">暗夜模式</s:String>
+    <s:String x:Key="LabelDarkMode">深色模式</s:String>
     <s:String x:Key="DescDarkMode">切换到深色主题</s:String>
     
     <!-- Tray Menu -->
@@ -172,7 +184,111 @@
     <s:String x:Key="TrayRunning">FlowWheel (运行中)</s:String>
     <s:String x:Key="TrayPaused">FlowWheel (已暂停)</s:String>
 
+    <!-- UIPI / hook failures -->
+    <s:String x:Key="TrayElevationTitle">需要管理员权限</s:String>
+    <s:String x:Key="TrayElevationText">该窗口以管理员身份运行，FlowWheel 无法控制它。点击此处以管理员身份重启 FlowWheel。</s:String>
+    <s:String x:Key="ErrHookInstallFailed">无法安装输入钩子，FlowWheel 将无法工作。常见原因：安全软件拦截了钩子，或以普通权限运行时试图控制管理员窗口。</s:String>
+    <s:String x:Key="ErrStartupFailed">无法更新开机自启动设置。请检查当前用户是否有权限写入启动项，或安全软件是否阻止了注册表修改。</s:String>
+
     <s:String x:Key="BtnCheckUpdate">检查更新</s:String>
     <s:String x:Key="BtnLicense">许可证</s:String>
     <s:String x:Key="AppDescription">为 Windows 带来流畅的浏览器风格中键自动滚动，支持惯性和多屏同步。</s:String>
+
+    <s:String x:Key="UpdateErrorForbidden">GitHub API 请求被拒绝（可能触发限流或网络限制）。</s:String>
+    <s:String x:Key="UpdateErrorRateLimited">GitHub API 请求过于频繁（HTTP 429）。</s:String>
+    <s:String x:Key="UpdateErrorInvalidResponse">无法解析 GitHub Release 数据。</s:String>
+    <s:String x:Key="UpdateErrorDraft">最新 Release 为草稿（draft），已忽略。</s:String>
+    <s:String x:Key="UpdateErrorInvalidTag">无法从 tag 解析版本号：{0}</s:String>
+    <s:String x:Key="UpdateErrorCanceled">更新检查已取消。</s:String>
+    <s:String x:Key="UpdateErrorTimeout">更新检查超时（10 秒内未收到 GitHub 响应），请检查网络后重试。</s:String>
+    <s:String x:Key="UpdateErrorFailure">更新检查失败：{0}</s:String>
+    <!-- Update badge & per-app profile editor -->
+    <s:String x:Key="UpdateAvailableBadge">发现新版本 {0}，点击"检查更新"查看</s:String>
+    <s:String x:Key="DescProfileEditor">在上方列表中选中应用后，可为它单独配置滚动参数</s:String>
+    <s:String x:Key="LabelProfileCustom">使用自定义参数</s:String>
+    <s:String x:Key="DescProfileCustom">开启后该应用使用下面的独立速度与死区；在应用黑名单中会作为允许滚动的例外</s:String>
+
+    <!-- Smooth wheel & system theme -->
+    <s:String x:Key="SectionSmoothWheel">平滑滚轮</s:String>
+    <s:String x:Key="LabelSmoothWheel">启用平滑滚轮</s:String>
+    <s:String x:Key="DescSmoothWheel">把生硬的滚轮阶跃转成柔和的滚动动画；按住 Ctrl/Shift/Alt/Win 时自动直通原生行为</s:String>
+    <s:String x:Key="LabelSmoothWheelDuration">动画时长</s:String>
+    <s:String x:Key="DescSmoothWheelNote">时长越长滚动越柔和，越短越跟手</s:String>
+    <s:String x:Key="LabelFollowSystemTheme">跟随系统主题</s:String>
+
+    <!-- UI 刷新：页面副标题、外观、对话框与启动页 -->
+    <s:String x:Key="PageTitle.General">常规</s:String>
+    <s:String x:Key="PageTitle.Behavior">触发与滚轮</s:String>
+    <s:String x:Key="PageTitle.Motion">手感与曲线</s:String>
+    <s:String x:Key="PageTitle.Advanced">高级设置</s:String>
+    <s:String x:Key="PageTitle.Filter">应用过滤</s:String>
+    <s:String x:Key="PageTitle.Shortcuts">快捷键</s:String>
+    <s:String x:Key="PageTitle.About">关于 FlowWheel</s:String>
+    <s:String x:Key="NavGeneralDesc">语言、性能与启动选项</s:String>
+    <s:String x:Key="NavBehaviorDesc">触发选项、触发模式、平滑滚轮与延时启动</s:String>
+    <s:String x:Key="NavMotionDesc">灵敏度、加速度曲线与阅读模式</s:String>
+    <s:String x:Key="NavAdvancedDesc">精细调整滚动参数与悬浮指示器</s:String>
+    <s:String x:Key="NavFilterDesc">选择哪些应用启用或禁用自动滚屏</s:String>
+    <s:String x:Key="NavShortcutsDesc">全局快捷键与触发键</s:String>
+    <s:String x:Key="NavAboutDesc">版本信息、相关链接与支持项目</s:String>
+    <s:String x:Key="SectionAppearance">外观</s:String>
+    <s:String x:Key="AdvancedToggleTitle">精细参数</s:String>
+    <s:String x:Key="AdvancedToggleDesc">启用后可调整摩擦、惯性、响应时间等滚动细节，适合高级用户</s:String>
+    <s:String x:Key="DlgSelectIcon">选择自定义图标</s:String>
+    <s:String x:Key="UpdateUpToDate">当前已是最新版本。</s:String>
+    <s:String x:Key="UpdateCheckTitle">检查更新</s:String>
+    <s:String x:Key="UpdateFailed">检查更新失败：</s:String>
+    <s:String x:Key="UpdateCurrentLabel">当前版本：</s:String>
+    <s:String x:Key="UpdateNoNotes">暂无更新说明。</s:String>
+    <s:String x:Key="ErrorTitle">错误</s:String>
+    <s:String x:Key="SplashTagline">全局自动滚屏工具</s:String>
+    <s:String x:Key="SplashInitializing">正在初始化</s:String>
+    <s:String x:Key="SplashLoadingConfig">正在加载配置…</s:String>
+    <s:String x:Key="SplashApplyingSettings">正在应用设置…</s:String>
+    <s:String x:Key="SplashInitializingEngine">正在初始化滚动引擎…</s:String>
+    <s:String x:Key="SplashStarting">正在启动…</s:String>
+    <s:String x:Key="LabelDisplayLanguage">显示语言</s:String>
+    <s:String x:Key="HeroStatusRunning">自动滚屏运行中</s:String>
+    <s:String x:Key="HeroStatusPaused">自动滚屏已暂停</s:String>
+
+    <!-- Config & diagnostics page -->
+    <s:String x:Key="NavConfigDiag">配置与诊断</s:String>
+    <s:String x:Key="PageTitle.ConfigDiag">配置与诊断</s:String>
+    <s:String x:Key="NavConfigDiagDesc">备份与恢复配置、查看运行状态和恢复默认值</s:String>
+    <s:String x:Key="SectionConfigBackup">配置备份</s:String>
+    <s:String x:Key="DescConfigBackup">导出当前全部设置（含应用过滤、快捷键和每个应用的独立参数）为 JSON 备份，或从备份文件恢复。</s:String>
+    <s:String x:Key="BtnExportConfig">导出配置</s:String>
+    <s:String x:Key="BtnImportConfig">导入配置</s:String>
+    <s:String x:Key="BtnOpenConfigFolder">打开配置目录</s:String>
+    <s:String x:Key="ConfigExportSuccess">已导出到：{0}</s:String>
+    <s:String x:Key="ConfigExportFailed">导出失败：{0}</s:String>
+    <s:String x:Key="ConfigImportSuccess">配置已导入并生效，原配置已备份为 config.json.bak。</s:String>
+    <s:String x:Key="ConfigImportFailed">导入失败：{0}</s:String>
+    <s:String x:Key="ConfigImportTitle">导入配置</s:String>
+    <s:String x:Key="ConfigResetSuccess">已恢复全部默认设置，原配置已备份为 config.json.bak。</s:String>
+    <s:String x:Key="ConfigResetFailed">恢复默认失败：{0}</s:String>
+    <s:String x:Key="ConfigResetConfirmTitle">恢复所有默认设置</s:String>
+    <s:String x:Key="ConfigResetConfirmMessage">确定把语言、外观、滚动参数、过滤列表、快捷键和性能模式全部恢复为默认值吗？旧配置会备份为 config.json.bak。</s:String>
+    <s:String x:Key="SectionDiagnostics">运行诊断</s:String>
+    <s:String x:Key="DiagLabelApp">当前状态</s:String>
+    <s:String x:Key="DiagLabelHooks">输入钩子</s:String>
+    <s:String x:Key="DiagLabelAdmin">管理员权限</s:String>
+    <s:String x:Key="DiagLabelTrigger">触发方式</s:String>
+    <s:String x:Key="DiagLabelPerf">性能模式</s:String>
+    <s:String x:Key="DiagLabelConfig">配置文件</s:String>
+    <s:String x:Key="DiagAppRunning">自动滚屏已启用</s:String>
+    <s:String x:Key="DiagAppPaused">自动滚屏已暂停</s:String>
+    <s:String x:Key="DiagHooksOk">鼠标钩子正常 · 键盘钩子正常</s:String>
+    <s:String x:Key="DiagHooksPartial">鼠标钩子{0} · 键盘钩子{1}</s:String>
+    <s:String x:Key="DiagHookOk">正常</s:String>
+    <s:String x:Key="DiagHookMissing">未就绪</s:String>
+    <s:String x:Key="DiagAdminYes">是，可控制以管理员身份运行的窗口</s:String>
+    <s:String x:Key="DiagAdminNo">否，控制管理员窗口需要以管理员身份重启</s:String>
+    <s:String x:Key="DiagPerfFormat">{0} · 滚轮 {1} Hz · 浮层动画上限 {2}</s:String>
+    <s:String x:Key="BtnCopyDiagnostics">复制诊断信息</s:String>
+    <s:String x:Key="BtnRefreshDiagnostics">刷新</s:String>
+    <s:String x:Key="DiagCopied">诊断信息已复制到剪贴板。</s:String>
+    <s:String x:Key="SectionReset">恢复默认</s:String>
+    <s:String x:Key="DescResetAll">将语言、外观、滚动参数、过滤列表、快捷键与性能模式全部恢复为出厂默认值。</s:String>
+    <s:String x:Key="BtnResetEverything">恢复所有默认设置</s:String>
 </ResourceDictionary>

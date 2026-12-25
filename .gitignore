@@ -3,6 +3,10 @@
 [Bb]in/
 [Oo]bj/
 
+# Promo video workspace
+promo/node_modules/
+promo/out/
+
 # Visual Studio
 .vs/
 *.user
@@ -13,3 +17,10 @@
 Thumbs.db
 ehthumbs.db
 Desktop.ini
+
+# Local agent/AI scratch folders and notes (not part of the app)
+.codebuddy/
+.mimosa/
+.workbuddy/
+.trae/
+*.miora

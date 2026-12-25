@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
@@ -12,18 +13,21 @@ using MediaColor = System.Windows.Media.Color;
 using WpfApplication = System.Windows.Application;
 using WpfMessageBox = System.Windows.MessageBox;
 using Button = System.Windows.Controls.Button;
+using RadioButton = System.Windows.Controls.RadioButton;
+using ToggleButton = System.Windows.Controls.Primitives.ToggleButton;
 using Brush = System.Windows.Media.Brush;
 using Point = System.Windows.Point;
 
 namespace FlowWheel.UI
 {
-    public partial class SettingsWindow : Window
+    public partial class SettingsWindow : Wpf.Ui.Controls.FluentWindow
     {
         private readonly ScrollEngine _engine;
         private readonly AutoScrollManager _manager;
         private readonly MouseHook? _mouseHook;
         private readonly KeyboardHook? _keyboardHook;
         private WindowManager _windowManager;
+        private bool _allowClose;
         private bool _isDarkMode = false;
         private string _currentPage = "General";
         private bool _isNavigating = false;
@@ -34,9 +38,24 @@ namespace FlowWheel.UI
         private string _previousReadingModeHotkey = "";
         private string _previousToggleHotkey = "";
         private bool _isUpdatingHotkeyInput = false;
-        private DispatcherTimer? _starTimer;
-        private List<System.Windows.Shapes.Path>? _starPaths;
-        private (double baseOpacity, double phase, double speed)[] _starStates = Array.Empty<(double, double, double)>();
+        private bool _isApplyingSystemTheme = false;
+        private bool _isInitializing = true;
+
+        /// <summary>
+        /// One row of the sidebar registry. Adding a new settings page = add one entry in
+        /// BuildNavRegistry() + one panel in XAML; navigation, indicator animation, page order
+        /// and headers all read from this list instead of six hard-coded arrays.
+        /// </summary>
+        private sealed class NavEntry
+        {
+            public string Key = "";
+            public RadioButton Button = null!;
+            public StackPanel Page = null!;
+            public ToggleButton? Group;
+        }
+
+        private readonly List<NavEntry> _navEntries = new();
+        private bool _navRegistryReady;
 
         public SettingsWindow(ScrollEngine engine, AutoScrollManager manager, WindowManager windowManager, MouseHook? mouseHook = null, KeyboardHook? keyboardHook = null)
         {
@@ -55,13 +74,56 @@ namespace FlowWheel.UI
             }
 
             InitializeValues();
+            UpdateLocalizedTexts();
+            _isInitializing = false;
+            ApplySavedWindowPlacement();
             SetupNavigation();
-            SetupEventHandlers();
             SetupDarkMode();
+            SetupWindowAnimations();
+            Loaded += (_, _) => MoveNavigationIndicator(false);
+            PreviewKeyDown += OnWindowPreviewKeyDown;
             CheckUpdateOnStartup();
         }
 
+        /// <summary>Esc hides the settings window to the tray (unless a hotkey is being captured).</summary>
+        private void OnWindowPreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+        {
+            if (e.Key != System.Windows.Input.Key.Escape) return;
+            if (_isListening || _isReadingModeListening || _isToggleHotkeyListening) return;
+            Hide();
+            e.Handled = true;
+        }
+
+        /// <summary>
+        /// Soft fade-in every time the window becomes visible.
+        /// </summary>
+        private void SetupWindowAnimations()
+        {
+            // Animate the root content, NOT Window.Opacity: setting layered-window opacity
+            // below 1 switches WPF off the normal composition path and causes Mica flicker.
+            RootContentGrid.Opacity = 0;
+            IsVisibleChanged += (s, e) =>
+            {
+                if (e.NewValue is bool visible && visible)
+                {
+                    var fadeIn = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(180))
+                    {
+                        EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut }
+                    };
+                    RootContentGrid.BeginAnimation(OpacityProperty, fadeIn);
+                }
+            };
+        }
+
         private void InitializeValues()
+        {
+            ApplyConfigToControls();
+            // Populate every control before subscribing: startup is not a user edit.
+            SetupEventHandlers();
+        }
+
+        /// <summary>Rebuilds all control values from ConfigManager.Current without re-subscribing events.</summary>
+        private void ApplyConfigToControls()
         {
             SpeedSlider.Value = ConfigManager.Current.Sensitivity;
             DeadzoneSlider.Value = ConfigManager.Current.Deadzone;
@@ -75,7 +137,16 @@ namespace FlowWheel.UI
             // 阅读模式设置
             ReadingSpeedSlider.Value = ConfigManager.Current.ReadingModeSpeed;
             ReadingMaxSpeedSlider.Value = ConfigManager.Current.ReadingModeMaxSpeed;
-            
+
+            // 平滑滚轮设置
+            SmoothWheelToggle.IsOn = ConfigManager.Current.SmoothWheelEnabled;
+            SmoothWheelSlider.Value = ConfigManager.Current.SmoothWheelDuration;
+            SmoothWheelPanel.Visibility = ConfigManager.Current.SmoothWheelEnabled
+                ? Visibility.Visible : Visibility.Collapsed;
+
+            // 跟随系统主题
+            FollowSystemToggle.IsOn = ConfigManager.Current.FollowSystemTheme;
+
             // 加速度曲线设置
             foreach (ComboBoxItem item in AccelerationCurveCombo.Items)
             {
@@ -92,7 +163,7 @@ namespace FlowWheel.UI
             
             if (CurveEditorControl != null)
             {
-                CurveEditorControl.CurvePoints = ConfigManager.Current.CustomCurvePoints;
+                CurveEditorControl.CurvePoints = new List<CustomCurvePoint>(ConfigManager.Current.CustomCurvePoints);
                 CurveEditorControl.CurveType = ConfigManager.Current.AccelerationCurve;
                 CurveEditorControl.Config = ConfigManager.Current;
             }
@@ -114,10 +185,9 @@ namespace FlowWheel.UI
             ResponseTimeSlider.Value = ConfigManager.Current.ResponseTime * 1000;
             AxisLockSlider.Value = ConfigManager.Current.AxisLockRatio;
             SoftStartSlider.Value = ConfigManager.Current.SoftStartRange;
-            MaxScrollSpeedSlider.Value = ConfigManager.Current.MaxScrollSpeed;
-            MinStepSlider.Value = ConfigManager.Current.MinStep;
+            // Set Maximum BEFORE Value: with BreakSpeedLimit on, the configured speed may be
+            // above the XAML default maximum (3000); assigning Value first would silently clamp it.
             BreakSpeedLimitToggle.IsOn = ConfigManager.Current.BreakSpeedLimit;
-            BreakSpeedMaxSlider.Value = ConfigManager.Current.BreakSpeedLimitMax;
             if (BreakSpeedLimitToggle.IsOn)
             {
                 BreakSpeedLimitPanel.Visibility = Visibility.Visible;
@@ -128,6 +198,9 @@ namespace FlowWheel.UI
                 BreakSpeedLimitPanel.Visibility = Visibility.Collapsed;
                 MaxScrollSpeedSlider.Maximum = 2000;
             }
+            MaxScrollSpeedSlider.Value = ConfigManager.Current.MaxScrollSpeed;
+            MinStepSlider.Value = ConfigManager.Current.MinStep;
+            BreakSpeedMaxSlider.Value = ConfigManager.Current.BreakSpeedLimitMax;
             UpdateAdvancedParamsVisibility();
             UpdateCurveParamsVisibility();
             
@@ -148,6 +221,7 @@ namespace FlowWheel.UI
             ToggleHotkeyInput.Text = ConfigManager.Current.ToggleHotkey;
             TriggerKeyInput.Text = ConfigManager.Current.TriggerKey;
             _isUpdatingHotkeyInput = false;
+            CheckHotkeyConflicts();
             
             DelayStartToggle.IsOn = ConfigManager.Current.DelayStartEnabled;
             UpdateDelayStatusText();
@@ -201,22 +275,130 @@ namespace FlowWheel.UI
             IconSizeSlider.Value = ConfigManager.Current.IconSize;
 
             RefreshBlacklist();
+            RefreshSettingReadouts();
+        }
+
+        private void RefreshSettingReadouts()
+        {
+            var c = ConfigManager.Current;
+            SpeedValueText.Text = $"{c.Sensitivity:F1}x";
+            DeadzoneValueText.Text = $"{c.Deadzone}px";
+            IndependentSensitivityToggle.IsOn = c.UseIndependentSensitivity;
+            VerticalSpeedValueText.Text = $"{c.SensitivityVertical:F1}x";
+            HorizontalSpeedValueText.Text = $"{c.SensitivityHorizontal:F1}x";
+            ReadingSpeedValueText.Text = $"{(int)c.ReadingModeSpeed} px/s";
+            ReadingMaxSpeedValueText.Text = $"{(int)c.ReadingModeMaxSpeed} px/s";
+            SmoothWheelDurationValueText.Text = $"{c.SmoothWheelDuration}ms";
+            ExponentValueText.Text = $"{c.AccelerationExponent:F1}";
+            LogBaseValueText.Text = $"{c.AccelerationLogBase:F1}";
+            SigmoidMidpointValueText.Text = $"{c.SigmoidMidpoint:F2}";
+            SigmoidSteepnessValueText.Text = $"{c.SigmoidSteepness:F1}";
+            FrictionValueText.Text = $"{c.Friction:F1}";
+            InertiaValueText.Text = $"{c.InertiaMultiplier:F1}x";
+            ResponseTimeValueText.Text = $"{(int)(c.ResponseTime * 1000)}ms";
+            AxisLockValueText.Text = $"{c.AxisLockRatio:F1}";
+            SoftStartValueText.Text = $"{c.SoftStartRange}px";
+            MaxScrollSpeedValueText.Text = $"{(int)c.MaxScrollSpeed} px/s";
+            MinStepValueText.Text = $"{c.MinStep} px";
+            BreakSpeedMaxValueText.Text = $"{(int)c.BreakSpeedLimitMax} px/s";
+            MiddleClickDelayValueText.Text = $"{c.MiddleClickDelay}ms";
+            IconSizeValueText.Text = $"{c.IconSize}px";
+            UpdateSensitivityPanelVisibility();
+            UpdateAdvancedParamsVisibility();
+            UpdateCurveParamsVisibility();
+            UpdateDelayStatusText();
+            UpdateTrayStatusText();
+            UpdatePerformanceHintText();
+        }
+
+        /// <summary>
+        /// Shows the concrete effect of the selected performance mode so the option is
+        /// transparent instead of a mysterious "make it faster" switch.
+        /// </summary>
+        private void UpdatePerformanceHintText()
+        {
+            if (PerformanceHintText == null) return;
+            var mode = ConfigManager.Current.PerformanceMode;
+            int tickRate = PerformanceTuning.GetTickRate(mode);
+            int cap = PerformanceTuning.GetOverlayFpsCap(mode);
+            string overlay = cap > 0
+                ? $"{cap} fps"
+                : FindResource("PerfOverlayUncapped") as string ?? "display refresh rate";
+            string format = FindResource("PerfModeHintFormat") as string ?? "Current: scroll pump {0} Hz · overlay cap {1}";
+            PerformanceHintText.Text = string.Format(format, tickRate, overlay);
         }
 
         private void SetupNavigation()
         {
-            NavGeneral.Checked += (s, e) => NavigateTo("General");
-            NavBehavior.Checked += (s, e) => NavigateTo("Behavior");
-            NavAdvanced.Checked += (s, e) => NavigateTo("Advanced");
-            NavFilter.Checked += (s, e) => NavigateTo("Filter");
-            NavShortcuts.Checked += (s, e) => NavigateTo("Shortcuts");
-            NavAbout.Checked += (s, e) => NavigateTo("About");
+            BuildNavRegistry();
+            foreach (var entry in _navEntries)
+            {
+                string key = entry.Key;
+                entry.Button.Checked += (s, e) => NavigateTo(key);
+            }
+            UpdateNavGroups(false);
+        }
+
+        private void BuildNavRegistry()
+        {
+            if (_navRegistryReady) return;
+            _navRegistryReady = true;
+            _navEntries.Add(new NavEntry { Key = "General", Button = NavGeneral, Page = PageGeneral });
+            _navEntries.Add(new NavEntry { Key = "Behavior", Button = NavBehavior, Page = PageBehavior, Group = NavGroupScroll });
+            _navEntries.Add(new NavEntry { Key = "Motion", Button = NavMotion, Page = PageMotion, Group = NavGroupScroll });
+            _navEntries.Add(new NavEntry { Key = "Advanced", Button = NavAdvanced, Page = PageAdvanced, Group = NavGroupScroll });
+            _navEntries.Add(new NavEntry { Key = "Filter", Button = NavFilter, Page = PageFilter, Group = NavGroupApps });
+            _navEntries.Add(new NavEntry { Key = "Shortcuts", Button = NavShortcuts, Page = PageShortcuts, Group = NavGroupApps });
+            _navEntries.Add(new NavEntry { Key = "ConfigDiag", Button = NavConfigDiag, Page = PageConfigDiag });
+            _navEntries.Add(new NavEntry { Key = "About", Button = NavAbout, Page = PageAbout });
+        }
+
+        private NavEntry? FindNavEntry(string key)
+        {
+            BuildNavRegistry();
+            foreach (var entry in _navEntries)
+                if (entry.Key == key) return entry;
+            return null;
+        }
+
+        /// <summary>Shows/hides the indented child panels driven by the group header chevrons.</summary>
+        private void UpdateNavGroups(bool repositionIndicator)
+        {
+            if (GroupScrollPanel != null && NavGroupScroll != null)
+                GroupScrollPanel.Visibility = NavGroupScroll.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+            if (GroupAppsPanel != null && NavGroupApps != null)
+                GroupAppsPanel.Visibility = NavGroupApps.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+            if (repositionIndicator)
+                Dispatcher.BeginInvoke(new Action(() => MoveNavigationIndicator(false)), DispatcherPriority.Loaded);
+        }
+
+        private void NavGroupToggle_Click(object sender, RoutedEventArgs e)
+        {
+            // Collapsing the group that owns the active page would strand the page and its
+            // blue indicator: navigate back to the overview first, then collapse cleanly.
+            if (sender is ToggleButton toggle && toggle.IsChecked != true)
+            {
+                var active = FindNavEntry(_currentPage);
+                if (active?.Group == toggle && NavGeneral.IsChecked != true)
+                    NavGeneral.IsChecked = true;
+            }
+            UpdateNavGroups(true);
+        }
+
+        /// <summary>Expands the owning group if the active page lives inside a collapsed group.</summary>
+        private bool EnsureGroupExpanded(NavEntry entry)
+        {
+            if (entry.Group == null || entry.Group.IsChecked == true) return false;
+            entry.Group.IsChecked = true;
+            UpdateNavGroups(false);
+            return true;
         }
 
         private void SetupEventHandlers()
         {
             EnableToggle.IsOnChanged += (s, e) => 
             {
+                if (_isInitializing) return;
                 ConfigManager.Current.IsEnabled = EnableToggle.IsOn;
                 if (_manager != null) _manager.IsEnabled = EnableToggle.IsOn;
                 ConfigManager.Save();
@@ -227,13 +409,28 @@ namespace FlowWheel.UI
 
             StartupToggle.IsOnChanged += (s, e) =>
             {
-                ConfigManager.Current.StartupEnabled = StartupToggle.IsOn;
-                SetStartup(StartupToggle.IsOn);
+                if (_isInitializing || _isRevertingStartupToggle) return;
+                bool requested = StartupToggle.IsOn;
+                if (!SetStartup(requested))
+                {
+                    // Never persist a promise the OS rejected. ToggleSwitch only fires for
+                    // real user changes, so reverting here cannot recurs indefinitely.
+                    _isRevertingStartupToggle = true;
+                    try { StartupToggle.IsOn = ConfigManager.Current.StartupEnabled; }
+                    finally { _isRevertingStartupToggle = false; }
+                    WpfMessageBox.Show(
+                        FindResource("ErrStartupFailed") as string ?? "Could not update Start with Windows.",
+                        FindResource("ErrTitle") as string ?? "Error",
+                        MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+                ConfigManager.Current.StartupEnabled = requested;
                 ConfigManager.Save();
             };
 
             HideTrayIconToggle.IsOnChanged += (s, e) =>
             {
+                if (_isInitializing) return;
                 ConfigManager.Current.HideTrayIcon = HideTrayIconToggle.IsOn;
                 UpdateTrayStatusText();
                 ConfigManager.Save();
@@ -241,6 +438,7 @@ namespace FlowWheel.UI
 
             SyncToggle.IsOnChanged += (s, e) => 
             {
+                if (_isInitializing) return;
                 ConfigManager.Current.IsSyncScrollEnabled = SyncToggle.IsOn;
                 if (_engine != null) _engine.IsSyncEnabled = SyncToggle.IsOn;
                 ConfigManager.Save();
@@ -248,12 +446,14 @@ namespace FlowWheel.UI
 
             ReadingModeToggle.IsOnChanged += (s, e) => 
             {
+                if (_isInitializing) return;
                 ConfigManager.Current.IsReadingModeEnabled = ReadingModeToggle.IsOn;
                 ConfigManager.Save();
             };
 
             AppStatusToggle.IsOnChanged += (s, e) =>
             {
+                if (_isInitializing) return;
                 ConfigManager.Current.IsEnabled = AppStatusToggle.IsOn;
                 if (_manager != null) _manager.IsEnabled = AppStatusToggle.IsOn;
                 ConfigManager.Save();
@@ -262,38 +462,31 @@ namespace FlowWheel.UI
                     EnableToggle.IsOn = AppStatusToggle.IsOn;
             };
 
-            RadioClickToggle.Checked += (s, e) => { ConfigManager.Current.TriggerMode = "Toggle"; ConfigManager.Save(); };
-            RadioHoldDrag.Checked += (s, e) => { ConfigManager.Current.TriggerMode = "Hold"; ConfigManager.Save(); };
+            RadioClickToggle.Checked += (s, e) => { if (_isInitializing) return; ConfigManager.Current.TriggerMode = "Toggle"; ConfigManager.Save(); };
+            RadioHoldDrag.Checked += (s, e) => { if (_isInitializing) return; ConfigManager.Current.TriggerMode = "Hold"; ConfigManager.Save(); };
 
             RadioBlacklist.Checked += RadioFilterMode_Changed;
             RadioWhitelist.Checked += RadioFilterMode_Changed;
 
-            ConfigManager.Current.PropertyChanged += (s, e) =>
-            {
-                if (e.PropertyName == nameof(AppConfig.IsEnabled))
-                {
-                    Dispatcher.Invoke(() =>
-                    {
-                        bool enabled = ConfigManager.Current.IsEnabled;
-                        if (EnableToggle.IsOn != enabled) EnableToggle.IsOn = enabled;
-                        if (AppStatusToggle.IsOn != enabled) AppStatusToggle.IsOn = enabled;
-                        if (_manager != null) _manager.IsEnabled = enabled;
-                    });
-                }
-            };
         }
 
         private void NavigateTo(string page)
         {
             if (PageGeneral == null || _isNavigating || _currentPage == page) return;
+            if (page == "ConfigDiag") RefreshDiagnostics();
             
             _isNavigating = true;
             
-            // 确定导航方向
-            var pageOrder = new[] { "General", "Behavior", "Advanced", "Filter", "Shortcuts", "About" };
-            int oldIndex = Array.IndexOf(pageOrder, _currentPage);
-            int newIndex = Array.IndexOf(pageOrder, page);
+            // 确定导航方向（按注册表顺序，而不是硬编码数组）
+            BuildNavRegistry();
+            int oldIndex = -1, newIndex = -1;
+            for (int i = 0; i < _navEntries.Count; i++)
+            {
+                if (_navEntries[i].Key == _currentPage) oldIndex = i;
+                if (_navEntries[i].Key == page) newIndex = i;
+            }
             bool goingForward = newIndex > oldIndex;
+            bool animate = SystemParameters.ClientAreaAnimation && IsVisible;
             
             // 获取当前和目标页面
             var oldPage = GetPage(_currentPage);
@@ -306,22 +499,36 @@ namespace FlowWheel.UI
             }
             
             // 准备新页面位置
-            var slideOffset = 50.0;
+            var slideOffset = 18.0;
             if (goingForward)
             {
-                newPage.RenderTransform = new TranslateTransform(slideOffset, 0);
+                newPage.RenderTransform = new TranslateTransform(slideOffset, 8);
                 newPage.Opacity = 0;
             }
             else
             {
-                newPage.RenderTransform = new TranslateTransform(-slideOffset, 0);
+                newPage.RenderTransform = new TranslateTransform(-slideOffset, 8);
                 newPage.Opacity = 0;
             }
             
             newPage.Visibility = Visibility.Visible;
+            ContentScroller.ScrollToVerticalOffset(0);
+            if (!animate)
+            {
+                oldPage.Visibility = Visibility.Collapsed;
+                newPage.RenderTransform = new TranslateTransform(0, 0);
+                oldPage.RenderTransform = new TranslateTransform(0, 0);
+                oldPage.Opacity = 1;
+                newPage.Opacity = 1;
+                _currentPage = page;
+                UpdatePageHeader();
+                UpdateActiveNavigation();
+                _isNavigating = false;
+                return;
+            }
             
             // 创建动画
-            var duration = TimeSpan.FromMilliseconds(200);
+            var duration = TimeSpan.FromMilliseconds(170);
             var ease = new QuadraticEase { EasingMode = EasingMode.EaseOut };
             
             // 旧页面滑出动画
@@ -360,6 +567,8 @@ namespace FlowWheel.UI
                 oldPage.Visibility = Visibility.Collapsed;
                 oldPage.RenderTransform = new TranslateTransform(0, 0);
                 oldPage.Opacity = 1;
+                // Layout has now settled on the new page's height — make sure we start at the top.
+                ContentScroller.ScrollToVerticalOffset(0);
                 _isNavigating = false;
             };
             
@@ -377,410 +586,318 @@ namespace FlowWheel.UI
             newPage.BeginAnimation(OpacityProperty, newFadeIn);
             
             _currentPage = page;
+            UpdatePageHeader();
+            UpdateActiveNavigation();
+        }
+
+        private void UpdatePageHeader()
+        {
             try
             {
-                PageTitle.Text = FindResource($"Nav{page}") as string ?? page;
+                PageTitle.MaxWidth = Math.Max(180, MainWindow.ActualWidth - 216 - 56);
+                PageTitle.TextTrimming = TextTrimming.CharacterEllipsis;
+                PageTitle.TextWrapping = TextWrapping.NoWrap;
+                PageTitle.Text = FindResource($"PageTitle.{_currentPage}") as string ?? FindResource($"Nav{_currentPage}") as string ?? _currentPage;
+                PageTitle.FontSize = 26;
+                PageSubtitle.Text = FindResource($"Nav{_currentPage}Desc") as string ?? string.Empty;
             }
             catch
             {
-                PageTitle.Text = page;
+                PageTitle.Text = _currentPage;
+                PageSubtitle.Text = string.Empty;
             }
+        }
+
+        /// <summary>
+        /// Re-applies resource-backed text after the UI language changes at runtime.
+        /// Plain TextBlocks bound with DynamicResource update themselves; text that is
+        /// assigned in code (page header, status lines, filter help) must be refreshed here.
+        /// </summary>
+        private string _lastIndicatorPage = "";
+        private double _navIndicatorY = double.NaN;
+
+        private void UpdateActiveNavigation()
+        {
+            BuildNavRegistry();
+            NavEntry? selected = null;
+            foreach (var entry in _navEntries)
+            {
+                bool active = entry.Key == _currentPage;
+                entry.Button.IsChecked = active;
+                if (active) selected = entry;
+            }
+            if (selected == null || NavIndicator == null || !IsLoaded) return;
+            bool animate = _lastIndicatorPage.Length > 0 && _lastIndicatorPage != _currentPage;
+            _lastIndicatorPage = _currentPage;
+            if (EnsureGroupExpanded(selected))
+            {
+                // Children need one layout pass after becoming visible before their position is valid.
+                var targetButton = selected.Button;
+                Dispatcher.BeginInvoke(new Action(() => MoveNavigationIndicator(animate, targetButton)), DispatcherPriority.Loaded);
+                return;
+            }
+            MoveNavigationIndicator(animate, selected.Button);
+        }
+
+        private void MoveNavigationIndicator(bool animate, System.Windows.Controls.RadioButton? selected = null)
+        {
+            if (NavIndicator == null || selected == null)
+                selected = FindNavEntry(_currentPage)?.Button ?? NavGeneral;
+            var indicator = NavIndicator;
+            if (selected == null || selected.ActualHeight <= 0 || NavigationHost == null || indicator == null) return;
+
+            // The blue bar follows the selected row's left edge: top-level items sit at x=0,
+            // indented child items start to the right of the group guide line.
+            double targetX = selected.TranslatePoint(new Point(0, 0), NavigationHost).X;
+            indicator.Margin = new Thickness(targetX, 0, 0, 0);
+
+            double targetY = selected.TranslatePoint(new Point(0, (selected.ActualHeight - indicator.Height) / 2), NavigationHost).Y;
+            double fromY = NavIndicatorSlide.Y;
+            NavIndicatorSlide.BeginAnimation(TranslateTransform.YProperty, null);
+            NavIndicatorSlide.Y = fromY;
+            NavIndicatorScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+            NavIndicatorScale.ScaleY = 1;
+            bool motion = animate && !double.IsNaN(_navIndicatorY) && SystemParameters.ClientAreaAnimation;
+            if (!motion)
+            {
+                NavIndicatorSlide.Y = targetY;
+                _navIndicatorY = targetY;
+                return;
+            }
+
+            double distance = Math.Abs(targetY - fromY);
+            var duration = TimeSpan.FromMilliseconds(Math.Clamp(190 + distance * 0.65, 190, 310));
+            NavIndicatorSlide.BeginAnimation(TranslateTransform.YProperty,
+                new DoubleAnimation(fromY, targetY, duration) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
+            // A short stretch and settle echoes the nav highlight in WinUI without any blur or glow.
+            var settle = new DoubleAnimationUsingKeyFrames { Duration = duration };
+            settle.KeyFrames.Add(new EasingDoubleKeyFrame(1.25, KeyTime.FromPercent(0.32)) { EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut } });
+            settle.KeyFrames.Add(new EasingDoubleKeyFrame(0.9, KeyTime.FromPercent(0.66)) { EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseInOut } });
+            settle.KeyFrames.Add(new EasingDoubleKeyFrame(1.0, KeyTime.FromPercent(1.0)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
+            NavIndicatorScale.BeginAnimation(ScaleTransform.ScaleYProperty, settle);
+            _navIndicatorY = targetY;
+        }
+
+        private void UpdateAutomationNames()
+        {
+            var labels = new (DependencyObject Control, string Key)[]
+            {
+                (DarkModeToggle, "LabelDarkMode"), (FollowSystemToggle, "LabelFollowSystemTheme"),
+                (EnableToggle, "CheckEnable"), (StartupToggle, "CheckStartup"), (HideTrayIconToggle, "LabelHideTrayIcon"),
+                (SyncToggle, "CheckSyncScroll"), (ReadingModeToggle, "CheckReadingMode"),
+                (SmoothWheelToggle, "LabelSmoothWheel"), (DelayStartToggle, "LabelDelayStart"),
+                (IndependentSensitivityToggle, "LabelIndependentSensitivity"), (BreakSpeedLimitToggle, "LabelBreakSpeedLimit"),
+                (AdvancedSettingsToggle, "AdvancedToggleTitle"), (ProfileCustomToggle, "LabelProfileCustom"),
+                (AppStatusToggle, "LabelAppStatus"),
+                (LanguageCombo, "LabelDisplayLanguage"), (PerformanceModeCombo, "LabelPerformanceMode"),
+                (AccelerationCurveCombo, "LabelCurveType"), (SmoothWheelSlider, "LabelSmoothWheelDuration"),
+                (MiddleClickDelaySlider, "LabelDelayValue"), (SpeedSlider, "LabelScrollSpeed"),
+                (VerticalSpeedSlider, "LabelVerticalSpeed"), (HorizontalSpeedSlider, "LabelHorizontalSpeed"),
+                (DeadzoneSlider, "LabelDeadzone"), (BreakSpeedMaxSlider, "LabelBreakSpeedMax"),
+                (ReadingSpeedSlider, "LabelReadingSpeed"), (ReadingMaxSpeedSlider, "LabelReadingMaxSpeed"),
+                (ExponentSlider, "LabelExponent"), (LogBaseSlider, "LabelLogBase"),
+                (SigmoidMidpointSlider, "LabelSigmoidMidpoint"), (SigmoidSteepnessSlider, "LabelSigmoidSteepness"),
+                (FrictionSlider, "LabelFriction"), (InertiaSlider, "LabelInertia"),
+                (ResponseTimeSlider, "LabelResponseTime"), (AxisLockSlider, "LabelAxisLock"),
+                (SoftStartSlider, "LabelSoftStart"), (MinStepSlider, "LabelMinStep"),
+                (MaxScrollSpeedSlider, "LabelMaxScrollSpeed"), (ProfileSensitivitySlider, "LabelScrollSpeed"),
+                (ProfileDeadzoneSlider, "LabelDeadzone"), (CustomIconPathInput, "LabelCustomIcon"),
+                (IconSizeSlider, "LabelIconSize"), (BlacklistInput, "TipProcessName"),
+                (ToggleHotkeyInput, "LabelToggleHotkey"), (TriggerKeyInput, "LabelTriggerKey"),
+                (ReadingModeHotkeyInput, "LabelReadingModeHotkey")
+            };
+            foreach (var (control, key) in labels)
+                AutomationProperties.SetName(control, FindResource(key) as string ?? key);
+        }
+
+        private void UpdateLocalizedTexts()
+        {
+            UpdateAutomationNames();
+            UpdatePageHeader();
+            UpdateTrayStatusText();
+            UpdateDelayStatusText();
+            UpdatePerformanceHintText();
+            if (RadioWhitelist?.IsChecked == true)
+                FilterModeHelpText.Text = FindResource("FilterWhitelistHelp") as string ?? string.Empty;
+            else
+                FilterModeHelpText.Text = FindResource("FilterBlacklistHelp") as string ?? string.Empty;
         }
         
         private StackPanel? GetPage(string page)
         {
-            return page switch
-            {
-                "General" => PageGeneral,
-                "Behavior" => PageBehavior,
-                "Advanced" => PageAdvanced,
-                "Filter" => PageFilter,
-                "Shortcuts" => PageShortcuts,
-                "About" => PageAbout,
-                _ => null
-            };
+            return FindNavEntry(page)?.Page;
         }
-
-        private bool _isAnimating = false; // 防止重复点击
 
         private void SetupDarkMode()
         {
             _isDarkMode = ConfigManager.Current.IsDarkMode;
             DarkModeToggle.IsOn = _isDarkMode;
-            
-            // Start decoration animations
-            StartCloudAnimations();
-            StartStarTwinkleAnimations();
-            
-            // Apply initial decoration visibility
-            UpdateDecorationVisibility(_isDarkMode, false);
-            
-            // Apply window frame theme
+
+            // The native title bar and Mica backdrop can only be configured once the HWND exists.
+            SourceInitialized += (s, e) =>
+            {
+                ThemeManager.SetWindowFrameTheme(this, _isDarkMode);
+                ApplyBackdrop();
+            };
+
             ThemeManager.SetWindowFrameTheme(this, _isDarkMode);
+            ApplyBackdrop();
 
             DarkModeToggle.IsOnChanged += (s, e) =>
             {
-                if (_isAnimating) 
-                {
-                    DarkModeToggle.IsOn = _isDarkMode; // Restore state
-                    return;
-                }
-                
-                _isAnimating = true;
-                bool newIsDark = DarkModeToggle.IsOn;
-                
-                // Get toggle position in window (center point)
-                var togglePos = DarkModeToggle.TransformToAncestor(this).Transform(new Point(0, 0));
-                var rippleX = togglePos.X + DarkModeToggle.ActualWidth / 2;
-                var rippleY = togglePos.Y + DarkModeToggle.ActualHeight / 2;
+                if (_isInitializing || _isApplyingSystemTheme) return;
 
-                // Set water drop color
-                var targetColor = newIsDark 
-                    ? MediaColor.FromRgb(26, 26, 46) 
-                    : MediaColor.FromRgb(245, 245, 247);
-                WaterDrop.Fill = new SolidColorBrush(targetColor);
-
-                // Calculate max radius needed to cover entire window
-                double maxDistX = Math.Max(rippleX, ActualWidth - rippleX);
-                double maxDistY = Math.Max(rippleY, ActualHeight - rippleY);
-                double maxRadius = Math.Sqrt(maxDistX * maxDistX + maxDistY * maxDistY) * 2;
-
-                if (newIsDark)
+                // A manual choice turns off "follow system theme".
+                if (ConfigManager.Current.FollowSystemTheme)
                 {
-                    // Light -> Dark: Expand from click point
-                    DoExpandAnimation(rippleX, rippleY, maxRadius, newIsDark);
+                    ConfigManager.Current.FollowSystemTheme = false;
+                    FollowSystemToggle.IsOn = false;
+                    ConfigManager.Save();
                 }
-                else
-                {
-                    // Dark -> Light: Contract to click point
-                    DoContractAnimation(rippleX, rippleY, maxRadius, newIsDark);
-                }
+
+                ApplyThemeAndSync(DarkModeToggle.IsOn);
             };
-        }
-        
-        private void UpdateDecorationVisibility(bool isDark, bool animate)
-        {
-            if (animate)
+
+            // Follow system theme: react to OS light/dark changes while running
+            FollowSystemToggle.IsOnChanged += (s, e) =>
             {
-                var duration = TimeSpan.FromMilliseconds(500);
-                
-                // Stars fade
-                var starsOpacityAnim = new DoubleAnimation
-                {
-                    To = isDark ? 1 : 0,
-                    Duration = duration,
-                    EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut }
-                };
-                StarsCanvas.BeginAnimation(OpacityProperty, starsOpacityAnim);
-                
-                // Clouds fade
-                var cloudsOpacityAnim = new DoubleAnimation
-                {
-                    To = isDark ? 0 : 0.8,
-                    Duration = duration,
-                    EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut }
-                };
-                CloudsCanvas.BeginAnimation(OpacityProperty, cloudsOpacityAnim);
+                if (_isInitializing) return;
+                ConfigManager.Current.FollowSystemTheme = FollowSystemToggle.IsOn;
+                ConfigManager.Save();
+                if (FollowSystemToggle.IsOn) ApplySystemTheme();
+            };
+            Microsoft.Win32.SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
+            LanguageManager.LanguageChanged += OnLanguageChanged;
+            ConfigManager.Current.PropertyChanged += OnExternalPreferenceChanged;
+        }
+
+        private void OnExternalPreferenceChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName != nameof(AppConfig.IsEnabled)) return;
+            Dispatcher.InvokeAsync(() =>
+            {
+                bool enabled = ConfigManager.Current.IsEnabled;
+                if (EnableToggle.IsOn != enabled) EnableToggle.IsOn = enabled;
+                if (AppStatusToggle.IsOn != enabled) AppStatusToggle.IsOn = enabled;
+            });
+        }
+
+        private void OnLanguageChanged(object? sender, EventArgs e)
+        {
+            Dispatcher.InvokeAsync(UpdateLocalizedTexts);
+        }
+
+        private void OnUserPreferenceChanged(object? sender, Microsoft.Win32.UserPreferenceChangedEventArgs e)
+        {
+            if (e.Category != Microsoft.Win32.UserPreferenceCategory.General) return;
+            Dispatcher.InvokeAsync(() =>
+            {
+                if (ConfigManager.Current.FollowSystemTheme) ApplySystemTheme();
+            });
+        }
+
+        private void ApplyThemeAndSync(bool isDark)
+        {
+            ThemeManager.ApplyTheme(isDark);
+            _isDarkMode = isDark;
+            ThemeManager.SetWindowFrameTheme(this, isDark);
+            RefreshCurveControls();
+            ApplyBackdrop();
+        }
+
+        private void ApplySystemTheme()
+        {
+            bool dark = ThemeManager.IsSystemDarkMode();
+            if (_isDarkMode == dark) return;
+
+            _isApplyingSystemTheme = true;
+            try
+            {
+                ApplyThemeAndSync(dark);
+                DarkModeToggle.IsOn = dark;
+            }
+            finally
+            {
+                _isApplyingSystemTheme = false;
+            }
+        }
+
+        /// <summary>
+        /// Mica follows the OS app mode, so only enable it when the in-app theme matches
+        /// the system theme; otherwise keep the plain opaque background.
+        /// </summary>
+        private void ApplyBackdrop()
+        {
+            if (_isDarkMode == ThemeManager.IsSystemDarkMode()
+                && ThemeManager.TryApplyBackdrop(this, ThemeManager.BackdropType.Mica))
+            {
+                // The palette surfaces are opaque; clearing only Window.Background produced a bright Mica window.
+                SetResourceReference(BackgroundProperty, "Brush.Background");
             }
             else
             {
-                StarsCanvas.Opacity = isDark ? 1 : 0;
-                CloudsCanvas.Opacity = isDark ? 0 : 0.8;
+                ThemeManager.RemoveBackdrop(this);
+                SetResourceReference(BackgroundProperty, "Brush.Background");
             }
         }
-        
-        private void StartCloudAnimations()
-        {
-            // Cloud1 - slow drift from left to right (bottom layer)
-            var cloud1Anim = new DoubleAnimation
-            {
-                From = -150,
-                To = 900,
-                Duration = TimeSpan.FromSeconds(50),
-                RepeatBehavior = RepeatBehavior.Forever
-            };
-            Cloud1.BeginAnimation(Canvas.LeftProperty, cloud1Anim);
-            
-            // Cloud2 - medium speed drift (bottom layer)
-            var cloud2Anim = new DoubleAnimation
-            {
-                From = 900,
-                To = -150,
-                Duration = TimeSpan.FromSeconds(45),
-                RepeatBehavior = RepeatBehavior.Forever
-            };
-            Cloud2.BeginAnimation(Canvas.LeftProperty, cloud2Anim);
-            
-            // Cloud3 - faster drift (bottom layer)
-            var cloud3Anim = new DoubleAnimation
-            {
-                From = -100,
-                To = 900,
-                Duration = TimeSpan.FromSeconds(38),
-                RepeatBehavior = RepeatBehavior.Forever
-            };
-            Cloud3.BeginAnimation(Canvas.LeftProperty, cloud3Anim);
-            
-            // Cloud4 - middle layer cloud
-            if (Cloud4 != null)
-            {
-                var cloud4Anim = new DoubleAnimation
-                {
-                    From = 850,
-                    To = -100,
-                    Duration = TimeSpan.FromSeconds(60),
-                    RepeatBehavior = RepeatBehavior.Forever
-                };
-                Cloud4.BeginAnimation(Canvas.LeftProperty, cloud4Anim);
-            }
-            
-            // Cloud5 - middle layer cloud
-            if (Cloud5 != null)
-            {
-                var cloud5Anim = new DoubleAnimation
-                {
-                    From = -80,
-                    To = 850,
-                    Duration = TimeSpan.FromSeconds(55),
-                    RepeatBehavior = RepeatBehavior.Forever
-                };
-                Cloud5.BeginAnimation(Canvas.LeftProperty, cloud5Anim);
-            }
-            
-            // Cloud6 - top layer cloud (very slow, subtle)
-            if (Cloud6 != null)
-            {
-                var cloud6Anim = new DoubleAnimation
-                {
-                    From = 900,
-                    To = -100,
-                    Duration = TimeSpan.FromSeconds(70),
-                    RepeatBehavior = RepeatBehavior.Forever
-                };
-                Cloud6.BeginAnimation(Canvas.LeftProperty, cloud6Anim);
-            }
-        }
-        
-        private void StartStarTwinkleAnimations()
-        {
-            StopStarTwinkleAnimations();
 
-            _starPaths = new List<System.Windows.Shapes.Path>();
-            foreach (var child in StarsCanvas.Children)
-            {
-                if (child is System.Windows.Shapes.Path path)
-                    _starPaths.Add(path);
-            }
-
-            var random = new Random();
-            _starStates = new (double, double, double)[_starPaths.Count];
-            for (int i = 0; i < _starStates.Length; i++)
-            {
-                _starStates[i] = (
-                    0.3 + random.NextDouble() * 0.3,
-                    random.NextDouble() * Math.PI * 2,
-                    0.5 + random.NextDouble() * 2.0
-                );
-            }
-
-            _starTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
-            DateTime startTime = DateTime.Now;
-            _starTimer.Tick += (s, e) =>
-            {
-                if (_starPaths == null) return;
-                double elapsed = (DateTime.Now - startTime).TotalSeconds;
-                for (int i = 0; i < _starPaths.Count && i < _starStates.Length; i++)
-                {
-                    var (baseOpacity, phase, speed) = _starStates[i];
-                    double opacity = baseOpacity + 0.35 * Math.Sin(phase + elapsed * speed);
-                    opacity = Math.Max(0.05, Math.Min(1.0, opacity));
-                    _starPaths[i].Opacity = opacity;
-                }
-            };
-            _starTimer.Start();
-        }
-
-        private void StopStarTwinkleAnimations()
-        {
-            if (_starTimer != null)
-            {
-                _starTimer.Stop();
-                _starTimer = null;
-            }
-            _starPaths = null;
-        }
-
-        /// <summary>
-        /// 扩散动画：从小到大（白天→黑夜）
-        /// </summary>
-        private void DoExpandAnimation(double x, double y, double maxRadius, bool newIsDark)
-        {
-            // 先设置椭圆位置（中心点在点击位置）
-            // Canvas.SetLeft/Top 设置的是左上角，所以需要偏移
-            Canvas.SetLeft(WaterDrop, x);
-            Canvas.SetTop(WaterDrop, y);
-            
-            // 使用 Margin 负值让椭圆中心对齐点击位置
-            WaterDrop.Margin = new Thickness(0, 0, 0, 0);
-            WaterDrop.Width = 0;
-            WaterDrop.Height = 0;
-
-            // 宽高动画
-            var sizeAnim = new DoubleAnimation
-            {
-                From = 0,
-                To = maxRadius,
-                Duration = TimeSpan.FromMilliseconds(500),
-                EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut }
-            };
-
-            // Margin 动画，让椭圆中心始终在点击位置
-            var marginAnim = new ThicknessAnimation
-            {
-                From = new Thickness(-0, -0, 0, 0),
-                To = new Thickness(-maxRadius / 2, -maxRadius / 2, 0, 0),
-                Duration = TimeSpan.FromMilliseconds(500),
-                EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut }
-            };
-
-            // 350ms 后切换主题（动画进行中）
-            var timer = new System.Windows.Threading.DispatcherTimer
-            {
-                Interval = TimeSpan.FromMilliseconds(350)
-            };
-            timer.Tick += (sender, args) =>
-            {
-                timer.Stop();
-                ConfigManager.Current.IsDarkMode = newIsDark;
-                ConfigManager.Save();
-                ThemeManager.ApplyTheme(newIsDark);
-                ThemeManager.SetWindowFrameTheme(this, newIsDark);
-                _isDarkMode = newIsDark;
-                // Update decoration visibility
-                UpdateDecorationVisibility(newIsDark, true);
-                // Refresh curve controls
-                RefreshCurveControls();
-            };
-            timer.Start();
-
-            sizeAnim.Completed += (sender, args) =>
-            {
-                WaterDrop.Width = 0;
-                WaterDrop.Height = 0;
-                WaterDrop.Margin = new Thickness(0);
-                _isAnimating = false;
-            };
-
-            WaterDrop.BeginAnimation(FrameworkElement.WidthProperty, sizeAnim);
-            WaterDrop.BeginAnimation(FrameworkElement.HeightProperty, new DoubleAnimation
-            {
-                From = 0,
-                To = maxRadius,
-                Duration = TimeSpan.FromMilliseconds(500),
-                EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut }
-            });
-            WaterDrop.BeginAnimation(FrameworkElement.MarginProperty, marginAnim);
-        }
-
-        /// <summary>
-        /// 收缩动画：从大到小（黑夜→白天）
-        /// </summary>
-        private void DoContractAnimation(double x, double y, double maxRadius, bool newIsDark)
-        {
-            // 先填充整个窗口，然后收缩到点击点
-            Canvas.SetLeft(WaterDrop, x);
-            Canvas.SetTop(WaterDrop, y);
-            WaterDrop.Width = maxRadius;
-            WaterDrop.Height = maxRadius;
-            WaterDrop.Margin = new Thickness(-maxRadius / 2, -maxRadius / 2, 0, 0);
-
-            // 宽高动画：从大到小
-            var sizeAnim = new DoubleAnimation
-            {
-                From = maxRadius,
-                To = 0,
-                Duration = TimeSpan.FromMilliseconds(500),
-                EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut }
-            };
-
-            // Margin 动画
-            var marginAnim = new ThicknessAnimation
-            {
-                From = new Thickness(-maxRadius / 2, -maxRadius / 2, 0, 0),
-                To = new Thickness(0, 0, 0, 0),
-                Duration = TimeSpan.FromMilliseconds(500),
-                EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut }
-            };
-
-            // 立即切换主题（因为是从大到小收缩，背景色要先变）
-            ConfigManager.Current.IsDarkMode = newIsDark;
-            ConfigManager.Save();
-            ThemeManager.ApplyTheme(newIsDark);
-            ThemeManager.SetWindowFrameTheme(this, newIsDark);
-            _isDarkMode = newIsDark;
-            // Update decoration visibility
-            UpdateDecorationVisibility(newIsDark, true);
-
-            sizeAnim.Completed += (sender, args) =>
-            {
-                WaterDrop.Width = 0;
-                WaterDrop.Height = 0;
-                WaterDrop.Margin = new Thickness(0);
-                _isAnimating = false;
-            };
-
-            WaterDrop.BeginAnimation(FrameworkElement.WidthProperty, sizeAnim);
-            WaterDrop.BeginAnimation(FrameworkElement.HeightProperty, new DoubleAnimation
-            {
-                From = maxRadius,
-                To = 0,
-                Duration = TimeSpan.FromMilliseconds(500),
-                EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut }
-            });
-            WaterDrop.BeginAnimation(FrameworkElement.MarginProperty, marginAnim);
-        }
-
-        private static IEnumerable<T> FindVisualChildren<T>(DependencyObject parent) where T : DependencyObject
-        {
-            if (parent == null) yield break;
-            
-            for (int i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(parent); i++)
-            {
-                var child = System.Windows.Media.VisualTreeHelper.GetChild(parent, i);
-                if (child is T typedChild)
-                    yield return typedChild;
-                    
-                foreach (var grandChild in FindVisualChildren<T>(child))
-                    yield return grandChild;
-            }
-        }
+        private static readonly TimeSpan UpdateCheckInterval = TimeSpan.FromHours(24);
 
         private async void CheckUpdateOnStartup()
         {
             try
             {
-                var r = await UpdateManager.CheckForUpdatesAsync();
-
-                if (!string.IsNullOrWhiteSpace(r.ErrorMessage)) return;
-
-                if (r.HasUpdate)
+                // Throttle the automatic check to once per day; the manual button is unlimited.
+                long lastTicks = ConfigManager.Current.LastUpdateCheckTicks;
+                long elapsedTicks = DateTime.UtcNow.Ticks - lastTicks;
+                // A clock rollback makes elapsed negative. Treat that as due once so a stale
+                // future timestamp cannot suspend automatic checks until the clock catches up.
+                if (lastTicks > 0 && elapsedTicks >= 0 && elapsedTicks < UpdateCheckInterval.Ticks)
                 {
-                    var updateDialog = new UpdateWindow(r) { Owner = this };
-                    if (updateDialog.ShowDialog() == true && updateDialog.ShouldDownload)
-                    {
-                        var url = !string.IsNullOrWhiteSpace(r.AssetDownloadUrl) ? r.AssetDownloadUrl : r.ReleasePageUrl;
-                        if (!string.IsNullOrWhiteSpace(url))
-                        {
-                            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
-                            {
-                                FileName = url,
-                                UseShellExecute = true
-                            });
-                        }
-                    }
+                    ShowUpdateBadgeIfKnown();
+                    return;
                 }
+
+                var r = await UpdateManager.CheckForUpdatesAsync();
+                if (r.Failure != UpdateManager.UpdateFailure.None) return;
+
+                ConfigManager.Current.LastUpdateCheckTicks = DateTime.UtcNow.Ticks;
+                ConfigManager.Current.LatestAvailableUpdateTag = r.HasUpdate ? r.LatestTag : "";
+                ConfigManager.Save();
+                _latestUpdateResult = r.HasUpdate ? r : null;
+                ShowUpdateBadgeIfKnown();
             }
             catch { }
+        }
+
+        private UpdateManager.UpdateCheckResult? _latestUpdateResult;
+
+        private void ShowUpdateBadgeIfKnown()
+        {
+            if (UpdateBadgeText == null || UpdateBadgeBorder == null) return;
+
+            string tag = _latestUpdateResult?.LatestTag ?? "";
+            if (tag.Length == 0)
+            {
+                string savedTag = ConfigManager.Current.LatestAvailableUpdateTag;
+                string versionText = savedTag.Trim().TrimStart('v', 'V').Split('-')[0];
+                var currentVersion = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version;
+                if (Version.TryParse(versionText, out var parsed) && currentVersion != null)
+                {
+                    var cachedVersion = new Version(parsed.Major, parsed.Minor, Math.Max(0, parsed.Build), Math.Max(0, parsed.Revision));
+                    if (cachedVersion > currentVersion) tag = savedTag;
+                }
+            }
+            if (tag.Length > 0)
+            {
+                UpdateBadgeText.Text = string.Format(
+                    (string)FindResource("UpdateAvailableBadge"), tag);
+                UpdateBadgeBorder.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                UpdateBadgeBorder.Visibility = Visibility.Collapsed;
+            }
         }
 
         private void RefreshBlacklist()
@@ -789,18 +906,9 @@ namespace FlowWheel.UI
             BlacklistList.ItemsSource = ConfigManager.Current.AppProfiles;
         }
 
-        private void MinimizeBtn_Click(object sender, RoutedEventArgs e)
-        {
-            WindowState = WindowState.Minimized;
-        }
-
-        private void CloseBtn_Click(object sender, RoutedEventArgs e)
-        {
-            Hide();
-        }
-
         private void RadioFilterMode_Changed(object sender, RoutedEventArgs e)
         {
+            if (_isInitializing) return;
             if (RadioWhitelist == null) return;
 
             if (RadioWhitelist.IsChecked == true)
@@ -878,6 +986,132 @@ namespace FlowWheel.UI
             }
         }
 
+        #region Per-app profile editor
+
+        private bool _isLoadingProfileEditor = false;
+
+        private void BlacklistList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            UpdateProfileEditor();
+        }
+
+        private void UpdateProfileEditor()
+        {
+            if (ProfileEditorCard == null) return;
+
+            if (BlacklistList.SelectedItem is not AppProfile profile)
+            {
+                ProfileEditorCard.Visibility = Visibility.Collapsed;
+                return;
+            }
+
+            ProfileEditorCard.Visibility = Visibility.Visible;
+            ProfileEditorTitle.Text = profile.ProcessName;
+
+            _isLoadingProfileEditor = true;
+            ProfileCustomToggle.IsOn = profile.UseCustomSettings;
+            ProfileSensitivitySlider.Value = profile.Sensitivity;
+            ProfileDeadzoneSlider.Value = profile.Deadzone;
+            ProfileSensitivityValueText.Text = $"{profile.Sensitivity:F1}x";
+            ProfileDeadzoneValueText.Text = $"{profile.Deadzone}px";
+            _isLoadingProfileEditor = false;
+
+            UpdateProfileEditorEnabled();
+        }
+
+        private void UpdateProfileEditorEnabled()
+        {
+            bool custom = ProfileCustomToggle.IsOn;
+            ProfileSensitivitySlider.IsEnabled = custom;
+            ProfileDeadzoneSlider.IsEnabled = custom;
+        }
+
+        private void ProfileCustomToggle_IsOnChanged(object sender, RoutedPropertyChangedEventArgs<bool> e)
+        {
+            if (_isInitializing) return;
+            if (_isLoadingProfileEditor) return;
+            if (BlacklistList.SelectedItem is AppProfile profile)
+            {
+                profile.UseCustomSettings = ProfileCustomToggle.IsOn;
+                UpdateProfileEditorEnabled();
+                ConfigManager.Save();
+            }
+        }
+
+        private void ProfileSensitivitySlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+        {
+            if (_isInitializing) return;
+            if (_isLoadingProfileEditor) return;
+            if (BlacklistList.SelectedItem is AppProfile profile)
+            {
+                profile.Sensitivity = (float)e.NewValue;
+                if (ProfileSensitivityValueText != null)
+                    ProfileSensitivityValueText.Text = $"{profile.Sensitivity:F1}x";
+                ConfigManager.DebouncedSave();
+            }
+        }
+
+        private void ProfileDeadzoneSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+        {
+            if (_isInitializing) return;
+            if (_isLoadingProfileEditor) return;
+            if (BlacklistList.SelectedItem is AppProfile profile)
+            {
+                profile.Deadzone = (int)e.NewValue;
+                if (ProfileDeadzoneValueText != null)
+                    ProfileDeadzoneValueText.Text = $"{profile.Deadzone}px";
+                ConfigManager.DebouncedSave();
+            }
+        }
+
+        #endregion
+
+        #region Window placement
+
+        private void ApplySavedWindowPlacement()
+        {
+            var c = ConfigManager.Current;
+
+            if (!double.IsNaN(c.WindowWidth) && c.WindowWidth >= 400)
+                Width = c.WindowWidth;
+            if (!double.IsNaN(c.WindowHeight) && c.WindowHeight >= 300)
+                Height = c.WindowHeight;
+
+            if (!double.IsNaN(c.WindowLeft) && !double.IsNaN(c.WindowTop)
+                && IsPlacementOnScreen(c.WindowLeft, c.WindowTop))
+            {
+                WindowStartupLocation = WindowStartupLocation.Manual;
+                Left = c.WindowLeft;
+                Top = c.WindowTop;
+            }
+        }
+
+        private static bool IsPlacementOnScreen(double x, double y)
+        {
+            double virtLeft = SystemParameters.VirtualScreenLeft;
+            double virtTop = SystemParameters.VirtualScreenTop;
+            double virtRight = virtLeft + SystemParameters.VirtualScreenWidth;
+            double virtBottom = virtTop + SystemParameters.VirtualScreenHeight;
+            // Keep a good chunk of the title bar reachable on the visible desktop
+            return x >= virtLeft - 100 && x <= virtRight - 150
+                && y >= virtTop && y <= virtBottom - 40;
+        }
+
+        private void SaveWindowPlacement()
+        {
+            // A minimized/maximized window does not carry usable normal bounds.
+            if (WindowState != WindowState.Normal) return;
+
+            var c = ConfigManager.Current;
+            c.WindowLeft = Left;
+            c.WindowTop = Top;
+            c.WindowWidth = ActualWidth;
+            c.WindowHeight = ActualHeight;
+            ConfigManager.Save();
+        }
+
+        #endregion
+
         private void TriggerKeyInput_TextChanged(object sender, TextChangedEventArgs e)
         {
             if (TriggerKeyInput == null || _isUpdatingHotkeyInput) return;
@@ -913,12 +1147,12 @@ namespace FlowWheel.UI
             if (TrayStatusText == null) return;
             if (HideTrayIconToggle.IsOn)
             {
-                TrayStatusText.Text = (string)FindResource("TrayStatusHidden");
+                TrayStatusText.Text = (string)FindResource("TrayStatusHidden.Localized");
                 TrayStatusText.Foreground = (Brush)FindResource("Brush.Text.Secondary");
             }
             else
             {
-                TrayStatusText.Text = (string)FindResource("TrayStatusVisible");
+                TrayStatusText.Text = (string)FindResource("TrayStatusVisible.Localized");
                 TrayStatusText.Foreground = (Brush)FindResource("Brush.Accent");
             }
         }
@@ -951,15 +1185,20 @@ namespace FlowWheel.UI
 
             if (conflict)
             {
-                WpfMessageBox.Show(
-                    (string)FindResource("HotkeyConflictMessage"),
-                    (string)FindResource("HotkeyConflictTitle"),
-                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                // Inline warning instead of a modal — typing in a TextBox fires
+                // TextChanged per keystroke and would spam dialogs.
+                if (HotkeyConflictText != null)
+                    HotkeyConflictText.Visibility = Visibility.Visible;
+            }
+            else if (HotkeyConflictText != null)
+            {
+                HotkeyConflictText.Visibility = Visibility.Collapsed;
             }
         }
 
         private void DelayStartToggle_IsOnChanged(object sender, RoutedPropertyChangedEventArgs<bool> e)
         {
+            if (_isInitializing) return;
             UpdateDelayStatusText();
             ConfigManager.Current.DelayStartEnabled = e.NewValue;
             if (e.NewValue)
@@ -995,32 +1234,64 @@ namespace FlowWheel.UI
 
         private void MiddleClickDelaySlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
         {
+            if (_isInitializing) return;
             int value = (int)e.NewValue;
             ConfigManager.Current.MiddleClickDelay = value;
             if (MiddleClickDelayValueText != null) MiddleClickDelayValueText.Text = $"{value}ms";
             ConfigManager.DebouncedSave();
         }
 
+        private void ApplyTriggerKeyPreset(string key)
+        {
+            _isUpdatingHotkeyInput = true;
+            TriggerKeyInput.Text = key;
+            _isUpdatingHotkeyInput = false;
+            ConfigManager.Current.TriggerKey = key;
+            ConfigManager.Save();
+            CheckHotkeyConflicts();
+        }
+
         private void TriggerKeyPreset_Click(object sender, RoutedEventArgs e)
         {
-            // Show preset options - for now just toggle between common options
-            var presets = new[] { "MiddleMouse", "XButton1", "XButton2", "F1", "F2", "F3", "F4" };
-            int currentIndex = Array.IndexOf(presets, ConfigManager.Current.TriggerKey);
-            int nextIndex = (currentIndex + 1) % presets.Length;
-            
-            _isUpdatingHotkeyInput = true;
-            TriggerKeyInput.Text = presets[nextIndex];
-            _isUpdatingHotkeyInput = false;
+            if (sender is not Button btn) return;
+
+            var presets = new (string key, string label)[]
+            {
+                ("MiddleMouse", FindResource("KeyMiddleMouse") as string ?? "MiddleMouse"),
+                ("Alt+MiddleMouse", FindResource("KeyAltMiddle") as string ?? "Alt+MiddleMouse"),
+                ("XButton1", FindResource("KeyXButton1") as string ?? "XButton1"),
+                ("XButton2", FindResource("KeyXButton2") as string ?? "XButton2"),
+                ("F1", "F1"),
+                ("F2", "F2"),
+                ("F3", "F3"),
+                ("F4", "F4")
+            };
+
+            var menu = new System.Windows.Controls.ContextMenu
+            {
+                PlacementTarget = btn,
+                Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom
+            };
+
+            foreach (var (key, label) in presets)
+            {
+                var item = new System.Windows.Controls.MenuItem { Header = label, Tag = key };
+                if (!string.IsNullOrWhiteSpace(ConfigManager.Current.TriggerKey)
+                    && HotkeyMatcher.AreKeysEqual(ConfigManager.Current.TriggerKey, key))
+                {
+                    item.FontWeight = FontWeights.SemiBold;
+                }
+                item.Click += (s, args) => ApplyTriggerKeyPreset(key);
+                menu.Items.Add(item);
+            }
+
+            menu.IsOpen = true;
         }
 
         private void TriggerKeyPreset_Select(object sender, RoutedEventArgs e)
         {
             if (sender is Button btn && btn.Tag is string key)
-            {
-                _isUpdatingHotkeyInput = true;
-                TriggerKeyInput.Text = key;
-                _isUpdatingHotkeyInput = false;
-            }
+                ApplyTriggerKeyPreset(key);
         }
 
         private void BtnListen_Click(object sender, RoutedEventArgs e)
@@ -1059,7 +1330,9 @@ namespace FlowWheel.UI
                 return;
             }
 
+            StopOtherListeningSessions("trigger");
             _isListening = true;
+            UpdateRecordingFlag();
             _previousTriggerKey = TriggerKeyInput.Text;
             BtnListen.Content = FindResource("ListeningPrompt") ?? "Cancel";
             _isUpdatingHotkeyInput = true;
@@ -1095,6 +1368,7 @@ namespace FlowWheel.UI
             {
                 _keyboardHook.KeyboardEvent -= OnKeyboardEventForListening;
             }
+            UpdateRecordingFlag();
         }
 
         private void StartReadingModeListening()
@@ -1105,7 +1379,9 @@ namespace FlowWheel.UI
                 return;
             }
 
+            StopOtherListeningSessions("reading");
             _isReadingModeListening = true;
+            UpdateRecordingFlag();
             _previousReadingModeHotkey = ReadingModeHotkeyInput.Text;
             BtnReadingModeListen.Content = FindResource("ListeningPrompt") ?? "Cancel";
             _isUpdatingHotkeyInput = true;
@@ -1139,6 +1415,7 @@ namespace FlowWheel.UI
             {
                 _keyboardHook.KeyboardEvent -= OnKeyboardEventForReadingModeListening;
             }
+            UpdateRecordingFlag();
         }
 
         private void BtnToggleHotkeyListen_Click(object sender, RoutedEventArgs e)
@@ -1162,7 +1439,9 @@ namespace FlowWheel.UI
                 return;
             }
 
+            StopOtherListeningSessions("toggle");
             _isToggleHotkeyListening = true;
+            UpdateRecordingFlag();
             _previousToggleHotkey = ToggleHotkeyInput.Text;
             BtnToggleHotkeyListen.Content = FindResource("ListeningPrompt") ?? "Cancel";
             _isUpdatingHotkeyInput = true;
@@ -1188,25 +1467,26 @@ namespace FlowWheel.UI
 
             if (_keyboardHook != null)
                 _keyboardHook.KeyboardEvent -= OnKeyboardEventForToggleHotkeyListening;
+            UpdateRecordingFlag();
         }
 
         private void OnKeyboardEventForToggleHotkeyListening(object? sender, KeyboardEventArgs e)
         {
-            if (e.Message != NativeMethods.WM_KEYDOWN && e.Message != NativeMethods.WM_SYSKEYDOWN)
-                return;
+            bool keyDown = e.Message == NativeMethods.WM_KEYDOWN || e.Message == NativeMethods.WM_SYSKEYDOWN;
+            bool keyUp = e.Message == NativeMethods.WM_KEYUP || e.Message == NativeMethods.WM_SYSKEYUP;
+            if (!keyDown && !keyUp) return;
 
-            if (IsModifierKey(e.VkCode)) return;
+            // Consume the whole keystroke (down + up) so recording never leaks keys to apps.
+            e.Handled = true;
+            if (!keyDown || IsModifierKey(e.VkCode)) return;
 
             if (e.VkCode == NativeMethods.VK_ESCAPE)
             {
-                Dispatcher.Invoke(() =>
+                Dispatcher.InvokeAsync(() =>
                 {
                     _isUpdatingHotkeyInput = true;
-                    ToggleHotkeyInput.Text = "";
+                    ToggleHotkeyInput.Text = _previousToggleHotkey;
                     _isUpdatingHotkeyInput = false;
-                    ConfigManager.Current.ToggleHotkey = "";
-                    ConfigManager.Save();
-                    CheckHotkeyConflicts();
                     StopToggleHotkeyListening();
                 });
                 return;
@@ -1216,7 +1496,7 @@ namespace FlowWheel.UI
             if (!string.IsNullOrEmpty(keyName))
             {
                 string fullKeyName = BuildCombinedKeyName(keyName);
-                Dispatcher.Invoke(() =>
+                Dispatcher.InvokeAsync(() =>
                 {
                     _isUpdatingHotkeyInput = true;
                     ToggleHotkeyInput.Text = fullKeyName;
@@ -1231,11 +1511,16 @@ namespace FlowWheel.UI
 
         private void OnMouseEventForToggleHotkeyListening(object? sender, Core.MouseEventArgs e)
         {
+            // Keep Left/Right clicks available so the user can click Cancel/other buttons.
+            if (e.Message == NativeMethods.WM_LBUTTONDOWN || e.Message == NativeMethods.WM_LBUTTONUP ||
+                e.Message == NativeMethods.WM_RBUTTONDOWN || e.Message == NativeMethods.WM_RBUTTONUP) return;
+            e.Handled = true;
+
             string? keyName = GetMouseKeyName(e);
             if (!string.IsNullOrEmpty(keyName))
             {
                 string fullKeyName = BuildCombinedKeyName(keyName);
-                Dispatcher.Invoke(() =>
+                Dispatcher.InvokeAsync(() =>
                 {
                     _isUpdatingHotkeyInput = true;
                     ToggleHotkeyInput.Text = fullKeyName;
@@ -1254,7 +1539,7 @@ namespace FlowWheel.UI
                    vkCode == NativeMethods.VK_MENU || vkCode == NativeMethods.VK_LCONTROL ||
                    vkCode == NativeMethods.VK_RCONTROL || vkCode == NativeMethods.VK_LSHIFT ||
                    vkCode == NativeMethods.VK_RSHIFT || vkCode == NativeMethods.VK_LMENU ||
-                   vkCode == NativeMethods.VK_RMENU;
+                   vkCode == NativeMethods.VK_RMENU || vkCode == 0x5B || vkCode == 0x5C;
         }
 
         private string? GetMouseKeyName(Core.MouseEventArgs e)
@@ -1277,42 +1562,32 @@ namespace FlowWheel.UI
 
         private void OnKeyboardEventForListening(object? sender, KeyboardEventArgs e)
         {
-            // Only handle key down events
-            if (e.Message != NativeMethods.WM_KEYDOWN && e.Message != NativeMethods.WM_SYSKEYDOWN)
-                return;
-            
-            // Ignore modifier keys themselves
-            if (e.VkCode == NativeMethods.VK_CONTROL || e.VkCode == NativeMethods.VK_SHIFT || 
-                e.VkCode == NativeMethods.VK_MENU || e.VkCode == NativeMethods.VK_LCONTROL ||
-                e.VkCode == NativeMethods.VK_RCONTROL || e.VkCode == NativeMethods.VK_LSHIFT ||
-                e.VkCode == NativeMethods.VK_RSHIFT || e.VkCode == NativeMethods.VK_LMENU ||
-                e.VkCode == NativeMethods.VK_RMENU)
-                return;
+            bool keyDown = e.Message == NativeMethods.WM_KEYDOWN || e.Message == NativeMethods.WM_SYSKEYDOWN;
+            bool keyUp = e.Message == NativeMethods.WM_KEYUP || e.Message == NativeMethods.WM_SYSKEYUP;
+            if (!keyDown && !keyUp) return;
+
+            e.Handled = true;
+            if (!keyDown || IsModifierKey(e.VkCode)) return;
 
             if (e.VkCode == NativeMethods.VK_ESCAPE)
             {
-                Dispatcher.Invoke(() =>
+                // Esc cancels capture and restores the previous binding — it never wipes it.
+                Dispatcher.InvokeAsync(() =>
                 {
                     _isUpdatingHotkeyInput = true;
-                    TriggerKeyInput.Text = "";
+                    TriggerKeyInput.Text = _previousTriggerKey;
                     _isUpdatingHotkeyInput = false;
-                    ConfigManager.Current.TriggerKey = "";
-                    ConfigManager.Save();
-                    CheckHotkeyConflicts();
                     StopListening();
                 });
                 return;
             }
-            
+
             string? keyName = GetKeyName(e.VkCode);
-            
+
             if (!string.IsNullOrEmpty(keyName))
             {
-                // Build combined key name with modifiers
                 string fullKeyName = BuildCombinedKeyName(keyName);
-                
-                // Update UI on dispatcher thread
-                Dispatcher.Invoke(() =>
+                Dispatcher.InvokeAsync(() =>
                 {
                     _isUpdatingHotkeyInput = true;
                     TriggerKeyInput.Text = fullKeyName;
@@ -1325,154 +1600,19 @@ namespace FlowWheel.UI
             }
         }
 
-        private string? GetKeyName(int vkCode)
-        {
-            // Map virtual key codes to key names
-            return vkCode switch
-            {
-                // Function keys
-                0x70 => "F1",
-                0x71 => "F2",
-                0x72 => "F3",
-                0x73 => "F4",
-                0x74 => "F5",
-                0x75 => "F6",
-                0x76 => "F7",
-                0x77 => "F8",
-                0x78 => "F9",
-                0x79 => "F10",
-                0x7A => "F11",
-                0x7B => "F12",
-                
-                // Number keys
-                0x30 => "D0",
-                0x31 => "D1",
-                0x32 => "D2",
-                0x33 => "D3",
-                0x34 => "D4",
-                0x35 => "D5",
-                0x36 => "D6",
-                0x37 => "D7",
-                0x38 => "D8",
-                0x39 => "D9",
-                
-                // Letter keys
-                0x41 => "A",
-                0x42 => "B",
-                0x43 => "C",
-                0x44 => "D",
-                0x45 => "E",
-                0x46 => "F",
-                0x47 => "G",
-                0x48 => "H",
-                0x49 => "I",
-                0x4A => "J",
-                0x4B => "K",
-                0x4C => "L",
-                0x4D => "M",
-                0x4E => "N",
-                0x4F => "O",
-                0x50 => "P",
-                0x51 => "Q",
-                0x52 => "R",
-                0x53 => "S",
-                0x54 => "T",
-                0x55 => "U",
-                0x56 => "V",
-                0x57 => "W",
-                0x58 => "X",
-                0x59 => "Y",
-                0x5A => "Z",
-                
-                // Modifier keys
-                0xA0 => "LShift",
-                0xA1 => "RShift",
-                0xA2 => "LCtrl",
-                0xA3 => "RCtrl",
-                0xA4 => "LAlt",
-                0xA5 => "RAlt",
-                0x5B => "LWin",
-                0x5C => "RWin",
-                
-                // Other keys
-                0x20 => "Space",
-                0x0D => "Return",
-                0x09 => "Tab",
-                0x08 => "Backspace",
-                0x2D => "Insert",
-                0x2E => "Delete",
-                0x23 => "End",
-                0x24 => "Home",
-                0x21 => "PageUp",
-                0x22 => "PageDown",
-                0x25 => "Left",
-                0x26 => "Up",
-                0x27 => "Right",
-                0x28 => "Down",
-                0x2C => "PrintScreen",
-                0x2B => "Execute",
-                0x3B => "Help",
-                
-                // Punctuation
-                0xBF => "OemQuestion", // /
-                0xC0 => "OemTilde", // `
-                0xDB => "OemOpenBrackets", // [
-                0xDC => "OemPipe", // \
-                0xDD => "OemCloseBrackets", // ]
-                0xDE => "OemQuotes", // '
-                0xBC => "OemComma", // ,
-                0xBE => "OemPeriod", // .
-                0xBD => "OemMinus", // -
-                0xBB => "OemPlus", // +
-                
-                // Number pad
-                0x60 => "NumPad0",
-                0x61 => "NumPad1",
-                0x62 => "NumPad2",
-                0x63 => "NumPad3",
-                0x64 => "NumPad4",
-                0x65 => "NumPad5",
-                0x66 => "NumPad6",
-                0x67 => "NumPad7",
-                0x68 => "NumPad8",
-                0x69 => "NumPad9",
-                0x6A => "NumPadMultiply",
-                0x6B => "NumPadAdd",
-                0x6D => "NumPadSubtract",
-                0x6E => "NumPadDecimal",
-                0x6F => "NumPadDivide",
-                
-                _ => null
-            };
-        }
+        private string? GetKeyName(int vkCode) => KeyTokens.FromVirtualKey(vkCode);
 
         private void OnMouseEventForListening(object? sender, Core.MouseEventArgs e)
         {
-            string? keyName = null;
+            if (e.Message == NativeMethods.WM_LBUTTONDOWN || e.Message == NativeMethods.WM_LBUTTONUP ||
+                e.Message == NativeMethods.WM_RBUTTONDOWN || e.Message == NativeMethods.WM_RBUTTONUP) return;
+            e.Handled = true;
 
-            switch (e.Message)
-            {
-                case NativeMethods.WM_LBUTTONDOWN:
-                    return;
-                case NativeMethods.WM_RBUTTONDOWN:
-                    return;
-                case NativeMethods.WM_MBUTTONDOWN:
-                    keyName = "MiddleMouse";
-                    break;
-                case NativeMethods.WM_XBUTTONDOWN:
-                    int xButton = e.MouseData;
-                    if (xButton == 1)
-                        keyName = "XButton1";
-                    else if (xButton == 2)
-                        keyName = "XButton2";
-                    break;
-            }
-
+            string? keyName = GetMouseKeyName(e);
             if (!string.IsNullOrEmpty(keyName))
             {
                 string fullKeyName = BuildCombinedKeyName(keyName);
-
-                Dispatcher.Invoke(() =>
+                Dispatcher.InvokeAsync(() =>
                 {
                     _isUpdatingHotkeyInput = true;
                     TriggerKeyInput.Text = fullKeyName;
@@ -1487,26 +1627,20 @@ namespace FlowWheel.UI
 
         private void OnKeyboardEventForReadingModeListening(object? sender, KeyboardEventArgs e)
         {
-            if (e.Message != NativeMethods.WM_KEYDOWN && e.Message != NativeMethods.WM_SYSKEYDOWN)
-                return;
+            bool keyDown = e.Message == NativeMethods.WM_KEYDOWN || e.Message == NativeMethods.WM_SYSKEYDOWN;
+            bool keyUp = e.Message == NativeMethods.WM_KEYUP || e.Message == NativeMethods.WM_SYSKEYUP;
+            if (!keyDown && !keyUp) return;
 
-            if (e.VkCode == NativeMethods.VK_CONTROL || e.VkCode == NativeMethods.VK_SHIFT ||
-                e.VkCode == NativeMethods.VK_MENU || e.VkCode == NativeMethods.VK_LCONTROL ||
-                e.VkCode == NativeMethods.VK_RCONTROL || e.VkCode == NativeMethods.VK_LSHIFT ||
-                e.VkCode == NativeMethods.VK_RSHIFT || e.VkCode == NativeMethods.VK_LMENU ||
-                e.VkCode == NativeMethods.VK_RMENU)
-                return;
+            e.Handled = true;
+            if (!keyDown || IsModifierKey(e.VkCode)) return;
 
             if (e.VkCode == NativeMethods.VK_ESCAPE)
             {
-                Dispatcher.Invoke(() =>
+                Dispatcher.InvokeAsync(() =>
                 {
                     _isUpdatingHotkeyInput = true;
-                    ReadingModeHotkeyInput.Text = "";
+                    ReadingModeHotkeyInput.Text = _previousReadingModeHotkey;
                     _isUpdatingHotkeyInput = false;
-                    ConfigManager.Current.ReadingModeHotkey = "";
-                    ConfigManager.Save();
-                    CheckHotkeyConflicts();
                     StopReadingModeListening();
                 });
                 return;
@@ -1518,7 +1652,7 @@ namespace FlowWheel.UI
             {
                 string fullKeyName = BuildCombinedKeyName(keyName);
 
-                Dispatcher.Invoke(() =>
+                Dispatcher.InvokeAsync(() =>
                 {
                     _isUpdatingHotkeyInput = true;
                     ReadingModeHotkeyInput.Text = fullKeyName;
@@ -1533,30 +1667,16 @@ namespace FlowWheel.UI
 
         private void OnMouseEventForReadingModeListening(object? sender, Core.MouseEventArgs e)
         {
-            string? keyName = null;
+            if (e.Message == NativeMethods.WM_LBUTTONDOWN || e.Message == NativeMethods.WM_LBUTTONUP ||
+                e.Message == NativeMethods.WM_RBUTTONDOWN || e.Message == NativeMethods.WM_RBUTTONUP) return;
+            e.Handled = true;
 
-            switch (e.Message)
-            {
-                case NativeMethods.WM_LBUTTONDOWN:
-                case NativeMethods.WM_RBUTTONDOWN:
-                    return;
-                case NativeMethods.WM_MBUTTONDOWN:
-                    keyName = "MiddleMouse";
-                    break;
-                case NativeMethods.WM_XBUTTONDOWN:
-                    int xButton = e.MouseData;
-                    if (xButton == 1)
-                        keyName = "XButton1";
-                    else if (xButton == 2)
-                        keyName = "XButton2";
-                    break;
-            }
-
+            string? keyName = GetMouseKeyName(e);
             if (!string.IsNullOrEmpty(keyName))
             {
                 string fullKeyName = BuildCombinedKeyName(keyName);
 
-                Dispatcher.Invoke(() =>
+                Dispatcher.InvokeAsync(() =>
                 {
                     _isUpdatingHotkeyInput = true;
                     ReadingModeHotkeyInput.Text = fullKeyName;
@@ -1579,6 +1699,8 @@ namespace FlowWheel.UI
                 modifiers.Add("Alt");
             if (NativeMethods.IsShiftPressed())
                 modifiers.Add("Shift");
+            if (NativeMethods.IsWinPressed())
+                modifiers.Add("Win");
             
             modifiers.Add(baseKey);
             return string.Join("+", modifiers);
@@ -1586,6 +1708,7 @@ namespace FlowWheel.UI
 
         private void LanguageCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
+            if (_isInitializing) return;
             if (LanguageCombo == null) return;
 
             if (LanguageCombo.SelectedItem is ComboBoxItem item && item.Tag is string langCode)
@@ -1598,6 +1721,7 @@ namespace FlowWheel.UI
 
         private void PerformanceModeCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
+            if (_isInitializing) return;
             if (PerformanceModeCombo == null) return;
 
             if (PerformanceModeCombo.SelectedItem is ComboBoxItem item && item.Tag is string modeStr)
@@ -1605,19 +1729,11 @@ namespace FlowWheel.UI
                 if (Enum.TryParse<PerformanceMode>(modeStr, out var mode))
                 {
                     ConfigManager.Current.PerformanceMode = mode;
+                    int tickRate = PerformanceTuning.GetTickRate(mode);
+                    ConfigManager.Current.TickRate = tickRate;
+                    if (_engine != null) _engine.TickRate = tickRate;
                     ConfigManager.Save();
-                    
-                    if (_engine != null)
-                    {
-                        _engine.TickRate = mode switch
-                        {
-                            PerformanceMode.PowerSaver => 30,
-                            PerformanceMode.Balanced => 60,
-                            PerformanceMode.HighPerformance => 120,
-                            _ => 60
-                        };
-                        ConfigManager.Current.TickRate = _engine.TickRate;
-                    }
+                    UpdatePerformanceHintText();
                 }
             }
         }
@@ -1627,7 +1743,7 @@ namespace FlowWheel.UI
             var dialog = new Microsoft.Win32.OpenFileDialog
             {
                 Filter = "Image Files|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.ico|All files (*.*)|*.*",
-                Title = "Select Custom Icon"
+                Title = FindResource("DlgSelectIcon") as string ?? "Select Custom Icon"
             };
 
             if (dialog.ShowDialog() == true)
@@ -1648,6 +1764,7 @@ namespace FlowWheel.UI
 
         private void IconSizeSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
         {
+            if (_isInitializing) return;
             int size = (int)e.NewValue;
             ConfigManager.Current.IconSize = size;
             if (IconSizeValueText != null) IconSizeValueText.Text = $"{size}px";
@@ -1656,6 +1773,7 @@ namespace FlowWheel.UI
 
         private void AdvancedSettingsToggle_IsOnChanged(object sender, RoutedPropertyChangedEventArgs<bool> e)
         {
+            if (_isInitializing) return;
             bool showAdvanced = AdvancedSettingsToggle.IsOn;
             ConfigManager.Current.ShowAdvancedSettings = showAdvanced;
             UpdateAdvancedParamsVisibility();
@@ -1673,6 +1791,7 @@ namespace FlowWheel.UI
 
         private void SpeedSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
         {
+            if (_isInitializing) return;
             if (_engine != null)
             {
                 _engine.Sensitivity = (float)e.NewValue;
@@ -1685,6 +1804,7 @@ namespace FlowWheel.UI
         
         private void IndependentSensitivityToggle_IsOnChanged(object sender, RoutedPropertyChangedEventArgs<bool> e)
         {
+            if (_isInitializing) return;
             bool useIndependent = IndependentSensitivityToggle.IsOn;
             ConfigManager.Current.UseIndependentSensitivity = useIndependent;
             if (_engine != null) _engine.UseIndependentSensitivity = useIndependent;
@@ -1702,6 +1822,7 @@ namespace FlowWheel.UI
         
         private void VerticalSpeedSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
         {
+            if (_isInitializing) return;
             float value = (float)e.NewValue;
             ConfigManager.Current.SensitivityVertical = value;
             if (_engine != null) _engine.SensitivityVertical = value;
@@ -1711,6 +1832,7 @@ namespace FlowWheel.UI
         
         private void HorizontalSpeedSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
         {
+            if (_isInitializing) return;
             float value = (float)e.NewValue;
             ConfigManager.Current.SensitivityHorizontal = value;
             if (_engine != null) _engine.SensitivityHorizontal = value;
@@ -1720,6 +1842,7 @@ namespace FlowWheel.UI
         
         private void ReadingSpeedSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
         {
+            if (_isInitializing) return;
             float value = (float)e.NewValue;
             ConfigManager.Current.ReadingModeSpeed = value;
             if (_engine != null) _engine.ReadingModeSpeed = value;
@@ -1729,15 +1852,35 @@ namespace FlowWheel.UI
         
         private void ReadingMaxSpeedSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
         {
+            if (_isInitializing) return;
             float value = (float)e.NewValue;
             ConfigManager.Current.ReadingModeMaxSpeed = value;
             if (_engine != null) _engine.ReadingModeMaxSpeed = value;
             if (ReadingMaxSpeedValueText != null) ReadingMaxSpeedValueText.Text = $"{(int)value} px/s";
             ConfigManager.DebouncedSave();
         }
+
+        private void SmoothWheelToggle_IsOnChanged(object sender, RoutedPropertyChangedEventArgs<bool> e)
+        {
+            if (_isInitializing) return;
+            ConfigManager.Current.SmoothWheelEnabled = e.NewValue;
+            SmoothWheelPanel.Visibility = e.NewValue ? Visibility.Visible : Visibility.Collapsed;
+            ConfigManager.Save();
+        }
+
+        private void SmoothWheelSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+        {
+            if (_isInitializing) return;
+            int value = (int)e.NewValue;
+            ConfigManager.Current.SmoothWheelDuration = value;
+            if (_engine != null) _engine.SmoothWheelDuration = value;
+            if (SmoothWheelDurationValueText != null) SmoothWheelDurationValueText.Text = $"{value}ms";
+            ConfigManager.DebouncedSave();
+        }
         
         private void AccelerationCurveCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
+            if (_isInitializing) return;
             if (AccelerationCurveCombo == null) return;
             
             if (AccelerationCurveCombo.SelectedItem is ComboBoxItem item && item.Tag is string curveStr)
@@ -1750,7 +1893,7 @@ namespace FlowWheel.UI
                     if (CurveEditorControl != null)
                     {
                         CurveEditorControl.CurveType = curveType;
-                        CurveEditorControl.CurvePoints = ConfigManager.Current.CustomCurvePoints;
+                        CurveEditorControl.CurvePoints = new List<CustomCurvePoint>(ConfigManager.Current.CustomCurvePoints);
                         CurveEditorControl.Config = ConfigManager.Current;
                     }
 
@@ -1783,6 +1926,7 @@ namespace FlowWheel.UI
         
         private void ExponentSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
         {
+            if (_isInitializing) return;
             double value = e.NewValue;
             ConfigManager.Current.AccelerationExponent = value;
             if (ExponentValueText != null) ExponentValueText.Text = $"{value:F1}";
@@ -1792,6 +1936,7 @@ namespace FlowWheel.UI
 
         private void LogBaseSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
         {
+            if (_isInitializing) return;
             double value = e.NewValue;
             ConfigManager.Current.AccelerationLogBase = value;
             if (LogBaseValueText != null) LogBaseValueText.Text = $"{value:F1}";
@@ -1801,6 +1946,7 @@ namespace FlowWheel.UI
 
         private void SigmoidMidpointSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
         {
+            if (_isInitializing) return;
             double value = e.NewValue;
             ConfigManager.Current.SigmoidMidpoint = value;
             if (SigmoidMidpointValueText != null) SigmoidMidpointValueText.Text = $"{value:F2}";
@@ -1810,6 +1956,7 @@ namespace FlowWheel.UI
 
         private void SigmoidSteepnessSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
         {
+            if (_isInitializing) return;
             double value = e.NewValue;
             ConfigManager.Current.SigmoidSteepness = value;
             if (SigmoidSteepnessValueText != null) SigmoidSteepnessValueText.Text = $"{value:F1}";
@@ -1819,11 +1966,12 @@ namespace FlowWheel.UI
 
         private void CurveEditorControl_CurveChanged(object sender, EventArgs e)
         {
+            if (_isInitializing) return;
             if (CurveEditorControl?.CurvePoints != null)
             {
                 ConfigManager.Current.CustomCurvePoints = CurveEditorControl.CurvePoints;
                 if (CurvePreviewControl != null) CurvePreviewControl.CustomPoints = CurveEditorControl.CurvePoints;
-                ConfigManager.Save();
+                ConfigManager.DebouncedSave();
             }
         }
         
@@ -1834,6 +1982,7 @@ namespace FlowWheel.UI
         
         private void FrictionSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
         {
+            if (_isInitializing) return;
             double value = e.NewValue;
             ConfigManager.Current.Friction = value;
             if (_engine != null) _engine.Friction = value;
@@ -1843,6 +1992,7 @@ namespace FlowWheel.UI
         
         private void InertiaSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
         {
+            if (_isInitializing) return;
             double value = e.NewValue;
             ConfigManager.Current.InertiaMultiplier = value;
             if (_engine != null) _engine.InertiaMultiplier = value;
@@ -1852,6 +2002,7 @@ namespace FlowWheel.UI
         
         private void ResponseTimeSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
         {
+            if (_isInitializing) return;
             double value = e.NewValue / 1000.0;
             ConfigManager.Current.ResponseTime = value;
             if (_engine != null) _engine.ResponseTime = value;
@@ -1861,6 +2012,7 @@ namespace FlowWheel.UI
         
         private void AxisLockSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
         {
+            if (_isInitializing) return;
             double value = e.NewValue;
             ConfigManager.Current.AxisLockRatio = value;
             if (_engine != null) _engine.AxisLockRatio = value;
@@ -1870,6 +2022,7 @@ namespace FlowWheel.UI
         
         private void SoftStartSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
         {
+            if (_isInitializing) return;
             int value = (int)e.NewValue;
             ConfigManager.Current.SoftStartRange = value;
             if (_engine != null) _engine.SoftStartRange = value;
@@ -1879,6 +2032,7 @@ namespace FlowWheel.UI
 
         private void MaxScrollSpeedSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
         {
+            if (_isInitializing) return;
             double value = e.NewValue;
             ConfigManager.Current.MaxScrollSpeed = value;
             if (_engine != null) _engine.MaxScrollSpeed = value;
@@ -1888,6 +2042,7 @@ namespace FlowWheel.UI
 
         private void MinStepSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
         {
+            if (_isInitializing) return;
             int value = (int)e.NewValue;
             ConfigManager.Current.MinStep = value;
             if (_engine != null) _engine.MinStep = value;
@@ -1897,6 +2052,7 @@ namespace FlowWheel.UI
 
         private void BreakSpeedLimitToggle_IsOnChanged(object sender, RoutedPropertyChangedEventArgs<bool> e)
         {
+            if (_isInitializing) return;
             ConfigManager.Current.BreakSpeedLimit = e.NewValue;
             if (_engine != null) _engine.BreakSpeedLimit = e.NewValue;
             if (e.NewValue)
@@ -1918,6 +2074,7 @@ namespace FlowWheel.UI
 
         private void BreakSpeedMaxSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
         {
+            if (_isInitializing) return;
             double value = e.NewValue;
             ConfigManager.Current.BreakSpeedLimitMax = value;
             if (_engine != null) _engine.BreakSpeedLimitMax = value;
@@ -1939,44 +2096,51 @@ namespace FlowWheel.UI
             if (result != MessageBoxResult.Yes) return;
 
             var d = ConfigManager.Defaults;
-            ConfigManager.Current.Friction = d.Friction;
-            ConfigManager.Current.InertiaMultiplier = d.InertiaMultiplier;
-            ConfigManager.Current.ResponseTime = d.ResponseTime;
-            ConfigManager.Current.AxisLockRatio = d.AxisLockRatio;
-            ConfigManager.Current.SoftStartRange = d.SoftStartRange;
-            ConfigManager.Current.MaxScrollSpeed = d.MaxScrollSpeed;
-            ConfigManager.Current.MinStep = d.MinStep;
-            ConfigManager.Current.BreakSpeedLimit = d.BreakSpeedLimit;
-            ConfigManager.Current.BreakSpeedLimitMax = d.BreakSpeedLimitMax;
-            ConfigManager.Current.MiddleClickDelay = d.MiddleClickDelay;
-            ConfigManager.Current.DelayStartEnabled = d.DelayStartEnabled;
-            ConfigManager.Save();
+            // Updating sliders and toggles fires their handlers; suppress the redundant
+            // per-control saves so the reset is applied once, atomically.
+            _isInitializing = true;
+            try
+            {
+                ConfigManager.Current.Friction = d.Friction;
+                ConfigManager.Current.InertiaMultiplier = d.InertiaMultiplier;
+                ConfigManager.Current.ResponseTime = d.ResponseTime;
+                ConfigManager.Current.AxisLockRatio = d.AxisLockRatio;
+                ConfigManager.Current.SoftStartRange = d.SoftStartRange;
+                ConfigManager.Current.MaxScrollSpeed = d.MaxScrollSpeed;
+                ConfigManager.Current.MinStep = d.MinStep;
+                ConfigManager.Current.BreakSpeedLimit = d.BreakSpeedLimit;
+                ConfigManager.Current.BreakSpeedLimitMax = d.BreakSpeedLimitMax;
+                ConfigManager.Current.MiddleClickDelay = d.MiddleClickDelay;
+                ConfigManager.Current.DelayStartEnabled = d.DelayStartEnabled;
 
-            FrictionSlider.Value = d.Friction;
-            InertiaSlider.Value = d.InertiaMultiplier;
-            ResponseTimeSlider.Value = d.ResponseTime * 1000;
-            AxisLockSlider.Value = d.AxisLockRatio;
-            SoftStartSlider.Value = d.SoftStartRange;
-            MaxScrollSpeedSlider.Value = d.MaxScrollSpeed;
-            MinStepSlider.Value = d.MinStep;
-            BreakSpeedLimitToggle.IsOn = d.BreakSpeedLimit;
-            BreakSpeedMaxSlider.Value = d.BreakSpeedLimitMax;
-            MiddleClickDelaySlider.Value = d.MiddleClickDelay;
-            DelayStartToggle.IsOn = d.DelayStartEnabled;
-            if (DelayStartToggle.IsOn)
-            {
-                DelaySliderPanel.Visibility = Visibility.Visible;
+                MaxScrollSpeedSlider.Maximum = d.BreakSpeedLimit ? d.BreakSpeedLimitMax : 2000;
+                FrictionSlider.Value = d.Friction;
+                InertiaSlider.Value = d.InertiaMultiplier;
+                ResponseTimeSlider.Value = d.ResponseTime * 1000;
+                AxisLockSlider.Value = d.AxisLockRatio;
+                SoftStartSlider.Value = d.SoftStartRange;
+                MaxScrollSpeedSlider.Value = d.MaxScrollSpeed;
+                MinStepSlider.Value = d.MinStep;
+                BreakSpeedLimitToggle.IsOn = d.BreakSpeedLimit;
+                BreakSpeedMaxSlider.Value = d.BreakSpeedLimitMax;
+                MiddleClickDelaySlider.Value = d.MiddleClickDelay;
+                DelayStartToggle.IsOn = d.DelayStartEnabled;
+                BreakSpeedLimitPanel.Visibility = d.BreakSpeedLimit ? Visibility.Visible : Visibility.Collapsed;
+                DelaySliderPanel.Visibility = d.DelayStartEnabled ? Visibility.Visible : Visibility.Collapsed;
+                RefreshSettingReadouts();
             }
-            else
+            finally
             {
-                DelaySliderPanel.Visibility = Visibility.Collapsed;
+                _isInitializing = false;
             }
+            ConfigManager.Save();
 
             if (_engine != null) _engine.ApplyConfig(ConfigManager.Current);
         }
 
         private void DeadzoneSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
         {
+            if (_isInitializing) return;
             if (_engine != null)
             {
                 _engine.Deadzone = (int)e.NewValue;
@@ -1985,6 +2149,26 @@ namespace FlowWheel.UI
                 ConfigManager.Current.Deadzone = _engine.Deadzone;
                 ConfigManager.DebouncedSave();
             }
+        }
+
+        private string FormatUpdateError(UpdateManager.UpdateCheckResult result)
+        {
+            string key = result.Failure switch
+            {
+                UpdateManager.UpdateFailure.Forbidden => "UpdateErrorForbidden",
+                UpdateManager.UpdateFailure.RateLimited => "UpdateErrorRateLimited",
+                UpdateManager.UpdateFailure.InvalidResponse => "UpdateErrorInvalidResponse",
+                UpdateManager.UpdateFailure.Draft => "UpdateErrorDraft",
+                UpdateManager.UpdateFailure.InvalidTag => "UpdateErrorInvalidTag",
+                UpdateManager.UpdateFailure.Canceled => "UpdateErrorCanceled",
+                UpdateManager.UpdateFailure.Timeout => "UpdateErrorTimeout",
+                UpdateManager.UpdateFailure.RequestFailed => "UpdateErrorFailure",
+                _ => "UpdateFailed"
+            };
+            string template = FindResource(key) as string ?? FindResource("UpdateFailed") as string ?? "Failed to check for updates:";
+            if (result.Failure == UpdateManager.UpdateFailure.InvalidTag) return string.Format(template, result.LatestTag);
+            if (result.Failure == UpdateManager.UpdateFailure.RequestFailed) return string.Format(template, result.ErrorDetail);
+            return template;
         }
 
         private async void CheckUpdate_Click(object sender, RoutedEventArgs e)
@@ -1996,11 +2180,21 @@ namespace FlowWheel.UI
             {
                 var r = await UpdateManager.CheckForUpdatesAsync();
 
-                if (!string.IsNullOrWhiteSpace(r.ErrorMessage))
+                string errTitle = FindResource("ErrorTitle") as string ?? "Error";
+                string checkTitle = FindResource("UpdateCheckTitle") as string ?? "Check for Updates";
+
+                if (r.Failure != UpdateManager.UpdateFailure.None)
                 {
-                    WpfMessageBox.Show(r.ErrorMessage, "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+                    WpfMessageBox.Show(FormatUpdateError(r), errTitle, MessageBoxButton.OK, MessageBoxImage.Error);
                     return;
                 }
+
+                ConfigManager.Current.LastUpdateCheckTicks = DateTime.UtcNow.Ticks;
+                ConfigManager.Current.LatestAvailableUpdateTag = r.HasUpdate ? r.LatestTag : "";
+                ConfigManager.Save();
+
+                _latestUpdateResult = r.HasUpdate ? r : null;
+                ShowUpdateBadgeIfKnown();
 
                 if (r.HasUpdate)
                 {
@@ -2008,24 +2202,21 @@ namespace FlowWheel.UI
                     if (updateDialog.ShowDialog() == true && updateDialog.ShouldDownload)
                     {
                         var url = !string.IsNullOrWhiteSpace(r.AssetDownloadUrl) ? r.AssetDownloadUrl : r.ReleasePageUrl;
-                        if (!string.IsNullOrWhiteSpace(url))
-                        {
-                            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
-                            {
-                                FileName = url,
-                                UseShellExecute = true
-                            });
-                        }
+                        // Release / asset URLs come from the GitHub API: only ever hand https links to the shell.
+                        UrlHelper.OpenExternal(url, httpsOnly: true);
                     }
                 }
                 else
                 {
-                    WpfMessageBox.Show("You are using the latest version.", "Check for Updates", MessageBoxButton.OK, MessageBoxImage.Information);
+                    WpfMessageBox.Show(
+                        FindResource("UpdateUpToDate") as string ?? "You are using the latest version.",
+                        checkTitle, MessageBoxButton.OK, MessageBoxImage.Information);
                 }
             }
             catch (Exception ex)
             {
-                WpfMessageBox.Show($"Failed to check for updates: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+                string errTitle = FindResource("ErrorTitle") as string ?? "Error";
+                WpfMessageBox.Show($"{(FindResource("UpdateFailed") as string ?? "Failed to check for updates:")} {ex.Message}", errTitle, MessageBoxButton.OK, MessageBoxImage.Error);
             }
             finally
             {
@@ -2033,22 +2224,220 @@ namespace FlowWheel.UI
             }
         }
 
+        private string _lastDiagnosticsText = "";
+
+        private string L(string key, string fallback) => FindResource(key) as string ?? fallback;
+
+        private void ShowConfigStatus(string message, bool isError)
+        {
+            if (ConfigStatusText == null) return;
+            ConfigStatusText.Text = message;
+            ConfigStatusText.Foreground = (Brush)FindResource(isError ? "Brush.Danger" : "Brush.Accent");
+            ConfigStatusText.Visibility = Visibility.Visible;
+        }
+
+        private void ExportConfig_Click(object sender, RoutedEventArgs e)
+        {
+            var dialog = new Microsoft.Win32.SaveFileDialog
+            {
+                Filter = "FlowWheel config (*.json)|*.json|All files (*.*)|*.*",
+                FileName = $"FlowWheel-config-{DateTime.Now:yyyyMMdd-HHmm}.json",
+                Title = L("BtnExportConfig", "Export config")
+            };
+            if (dialog.ShowDialog() != true) return;
+
+            if (ConfigManager.ExportTo(dialog.FileName, out string error))
+            {
+                ShowConfigStatus(string.Format(L("ConfigExportSuccess", "Exported to: {0}"), dialog.FileName), false);
+            }
+            else
+            {
+                string message = string.Format(L("ConfigExportFailed", "Export failed: {0}"), error);
+                ShowConfigStatus(message, true);
+                WpfMessageBox.Show(message, L("ErrorTitle", "Error"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
+
+        private void ImportConfig_Click(object sender, RoutedEventArgs e)
+        {
+            var dialog = new Microsoft.Win32.OpenFileDialog
+            {
+                Filter = "FlowWheel config (*.json)|*.json|All files (*.*)|*.*",
+                Title = L("ConfigImportTitle", "Import configuration"),
+                CheckFileExists = true
+            };
+            if (dialog.ShowDialog() != true) return;
+
+            if (ConfigManager.ImportFrom(dialog.FileName, out string error))
+            {
+                ApplyConfigToUiAndEngine();
+                ShowConfigStatus(L("ConfigImportSuccess", "Settings imported and applied."), false);
+            }
+            else
+            {
+                string message = string.Format(L("ConfigImportFailed", "Import failed: {0}"), error);
+                ShowConfigStatus(message, true);
+                WpfMessageBox.Show(message, L("ErrorTitle", "Error"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
+
+        private void ResetEverything_Click(object sender, RoutedEventArgs e)
+        {
+            if (WpfMessageBox.Show(
+                    L("ConfigResetConfirmMessage", "Reset all settings to defaults?"),
+                    L("ConfigResetConfirmTitle", "Reset all settings"),
+                    MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+                return;
+
+            if (ConfigManager.ResetAllToDefaults(out string error))
+            {
+                ApplyConfigToUiAndEngine();
+                ShowConfigStatus(L("ConfigResetSuccess", "All settings restored to defaults."), false);
+            }
+            else
+            {
+                string message = string.Format(L("ConfigResetFailed", "Reset failed: {0}"), error);
+                ShowConfigStatus(message, true);
+                WpfMessageBox.Show(message, L("ErrorTitle", "Error"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
+
+        private void OpenConfigFolder_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+                {
+                    FileName = ConfigManager.ConfigDirectory,
+                    UseShellExecute = true
+                });
+            }
+            catch (Exception ex)
+            {
+                ShowConfigStatus(ex.Message, true);
+            }
+        }
+
+        /// <summary>Re-applies an imported/reset config to every control and to the running engine.</summary>
+        private void ApplyConfigToUiAndEngine()
+        {
+            _isInitializing = true;
+            try
+            {
+                var c = ConfigManager.Current;
+                LanguageManager.SetLanguage(c.Language);
+
+                bool dark = c.FollowSystemTheme ? ThemeManager.IsSystemDarkMode() : c.IsDarkMode;
+                ThemeManager.ApplyTheme(dark);
+                _isDarkMode = dark;
+                ThemeManager.SetWindowFrameTheme(this, dark);
+                DarkModeToggle.IsOn = dark;
+                ApplyBackdrop();
+
+                ApplyConfigToControls();
+                RefreshCurveControls();
+                UpdateLocalizedTexts();
+                UpdateSensitivityPanelVisibility();
+                UpdateCurveParamsVisibility();
+                UpdateAdvancedParamsVisibility();
+                UpdateDelayStatusText();
+                UpdateTrayStatusText();
+                UpdatePerformanceHintText();
+
+                if (_engine != null)
+                {
+                    _engine.ApplyConfig(c);
+                    _engine.TickRate = PerformanceTuning.GetTickRate(c.PerformanceMode);
+                    _engine.IsSyncEnabled = c.IsSyncScrollEnabled;
+                }
+                if (_manager != null) _manager.IsEnabled = c.IsEnabled;
+                try { SetStartup(c.StartupEnabled); } catch { }
+            }
+            finally
+            {
+                _isInitializing = false;
+            }
+            RefreshDiagnostics();
+        }
+
+        private void RefreshDiagnostics_Click(object sender, RoutedEventArgs e) => RefreshDiagnostics();
+
+        private void RefreshDiagnostics()
+        {
+            if (DiagAppText == null) return;
+            var c = ConfigManager.Current;
+
+            DiagAppText.Text = L(c.IsEnabled ? "DiagAppRunning" : "DiagAppPaused",
+                c.IsEnabled ? "Auto-scroll enabled" : "Auto-scroll paused");
+
+            bool mouseOk = _mouseHook?.IsHookInstalled == true;
+            bool keyboardOk = _keyboardHook?.IsHookInstalled == true;
+            string ok = L("DiagHookOk", "OK");
+            string missing = L("DiagHookMissing", "not ready");
+            DiagHooksText.Text = mouseOk && keyboardOk
+                ? L("DiagHooksOk", "Mouse hook OK · Keyboard hook OK")
+                : string.Format(L("DiagHooksPartial", "Mouse hook {0} · Keyboard hook {1}"),
+                    mouseOk ? ok : missing, keyboardOk ? ok : missing);
+
+            bool admin = PrivilegeHelper.IsRunningAsAdmin();
+            DiagAdminText.Text = admin
+                ? L("DiagAdminYes", "Yes — can control elevated windows")
+                : L("DiagAdminNo", "No — restart as administrator to control elevated windows");
+
+            string key = string.IsNullOrWhiteSpace(c.TriggerKey) ? "—" : c.TriggerKey;
+            string mode = L(c.TriggerMode == "Hold" ? "RadioHoldDrag" : "RadioClickToggle", c.TriggerMode);
+            DiagTriggerText.Text = $"{key} · {mode}";
+
+            string perfName = c.PerformanceMode switch
+            {
+                PerformanceMode.PowerSaver => L("PerfPowerSaver", "Power Saver"),
+                PerformanceMode.HighPerformance => L("PerfHighPerf", "High Performance"),
+                _ => L("PerfBalanced", "Balanced")
+            };
+            int tickRate = PerformanceTuning.GetTickRate(c.PerformanceMode);
+            int overlayCap = PerformanceTuning.GetOverlayFpsCap(c.PerformanceMode);
+            string overlay = overlayCap > 0
+                ? $"{overlayCap} fps"
+                : L("PerfOverlayUncapped", "display refresh rate");
+            DiagPerfText.Text = string.Format(L("DiagPerfFormat", "{0} · scroll pump {1} Hz · overlay cap {2}"),
+                perfName, tickRate, overlay);
+
+            DiagConfigPathText.Text = ConfigManager.ConfigFilePath;
+
+            var version = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version;
+            string versionText = version == null ? "" : $"{version.Major}.{version.Minor}.{version.Build}";
+            _lastDiagnosticsText = string.Join(Environment.NewLine,
+                $"FlowWheel {versionText}",
+                $"{L("DiagLabelApp", "Status")}: {DiagAppText.Text}",
+                $"{L("DiagLabelHooks", "Input hooks")}: {(mouseOk ? ok : missing)} / {(keyboardOk ? ok : missing)}",
+                $"{L("DiagLabelAdmin", "Elevation")}: {DiagAdminText.Text}",
+                $"{L("DiagLabelTrigger", "Trigger")}: {DiagTriggerText.Text}",
+                $"{L("DiagLabelPerf", "Performance")}: {DiagPerfText.Text}",
+                $"{L("DiagLabelConfig", "Config file")}: {DiagConfigPathText.Text}");
+        }
+
+        private void CopyDiagnostics_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                RefreshDiagnostics();
+                System.Windows.Clipboard.SetText(_lastDiagnosticsText);
+                ShowConfigStatus(L("DiagCopied", "Diagnostics copied to clipboard."), false);
+            }
+            catch (Exception ex)
+            {
+                ShowConfigStatus(ex.Message, true);
+            }
+        }
+
         private void OpenGitHub_Click(object sender, RoutedEventArgs e)
         {
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
-            {
-                FileName = "https://github.com/humanfirework/FlowWheel",
-                UseShellExecute = true
-            });
+            UrlHelper.OpenExternal("https://github.com/humanfirework/FlowWheel", httpsOnly: true);
         }
 
         private void OpenLicense_Click(object sender, RoutedEventArgs e)
         {
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
-            {
-                FileName = "https://github.com/humanfirework/FlowWheel/blob/main/LICENSE",
-                UseShellExecute = true
-            });
+            UrlHelper.OpenExternal("https://github.com/humanfirework/FlowWheel/blob/main/LICENSE", httpsOnly: true);
         }
 
         private void QrBorder_MouseEnter(object sender, System.Windows.Input.MouseEventArgs e)
@@ -2103,18 +2492,12 @@ namespace FlowWheel.UI
             }
         }
 
-        private static string Truncate(string s, int max)
-        {
-            if (string.IsNullOrEmpty(s) || s.Length <= max) return s;
-            return s.Substring(0, max) + "\n...(truncated)";
-        }
-
         private void RefreshCurveControls()
         {
             if (CurveEditorControl != null)
             {
                 CurveEditorControl.CurveType = ConfigManager.Current.AccelerationCurve;
-                CurveEditorControl.CurvePoints = ConfigManager.Current.CustomCurvePoints;
+                CurveEditorControl.CurvePoints = new List<CustomCurvePoint>(ConfigManager.Current.CustomCurvePoints);
                 CurveEditorControl.Config = ConfigManager.Current;
                 CurveEditorControl.InvalidateVisual();
             }
@@ -2131,49 +2514,107 @@ namespace FlowWheel.UI
             }
         }
 
-        private void SetStartup(bool enable)
+        private bool _isRevertingStartupToggle;
+
+        private bool SetStartup(bool enable)
         {
             try
             {
-                var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(
+                using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(
                     @"Software\Microsoft\Windows\CurrentVersion\Run", true);
-                
-                if (key == null) return;
 
-                string appName = "FlowWheel";
+                // Disabling when the Run key is absent already reflects the requested state.
+                if (key == null) return !enable;
+
+                const string appName = "FlowWheel";
                 // Use Process.MainModule for reliable path (works with single-file publish)
                 string? exePath = System.Diagnostics.Process.GetCurrentProcess().MainModule?.FileName;
-                
-                if (string.IsNullOrEmpty(exePath)) 
+
+                if (string.IsNullOrEmpty(exePath))
                 {
                     // Fallback to Assembly.Location
                     exePath = System.Reflection.Assembly.GetExecutingAssembly().Location;
                 }
-                
-                if (string.IsNullOrEmpty(exePath)) return;
 
                 if (enable)
                 {
-                    key.SetValue(appName, $"\"{exePath}\"");
+                    if (string.IsNullOrEmpty(exePath)) return false;
+                    string expected = $"\"{exePath}\"";
+                    key.SetValue(appName, expected);
+                    return string.Equals(key.GetValue(appName) as string, expected, StringComparison.Ordinal);
                 }
-                else
-                {
-                    key.DeleteValue(appName, false);
-                }
-                
-                key.Close();
+
+                key.DeleteValue(appName, false);
+                return key.GetValue(appName) == null;
             }
             catch (Exception ex)
             {
                 System.Diagnostics.Debug.WriteLine($"Failed to set startup: {ex.Message}");
+                return false;
+            }
+        }
+
+        public void CloseForReal()
+        {
+            _allowClose = true;
+            Close();
+        }
+
+        internal void SyncThemeFromSystem(bool dark)
+        {
+            if (_isDarkMode == dark) return;
+            _isApplyingSystemTheme = true;
+            try
+            {
+                ApplyThemeAndSync(dark);
+                DarkModeToggle.IsOn = dark;
+            }
+            finally
+            {
+                _isApplyingSystemTheme = false;
             }
         }
 
         protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
         {
-            e.Cancel = true;
-            StopStarTwinkleAnimations();
-            Hide();
+            StopAllListening();
+            SaveWindowPlacement();
+            ConfigManager.Save();
+            if (!_allowClose)
+            {
+                e.Cancel = true;
+                Hide();
+            }
+        }
+
+        private void StopAllListening()
+        {
+            if (_isListening) StopListening();
+            if (_isToggleHotkeyListening) StopToggleHotkeyListening();
+            if (_isReadingModeListening) StopReadingModeListening();
+            AutoScrollManager.IsRecordingHotkey = false;
+        }
+
+        private void UpdateRecordingFlag()
+        {
+            AutoScrollManager.IsRecordingHotkey = _isListening || _isToggleHotkeyListening || _isReadingModeListening;
+        }
+
+        private void StopOtherListeningSessions(string keep)
+        {
+            if (keep != "trigger" && _isListening) StopListening();
+            if (keep != "toggle" && _isToggleHotkeyListening) StopToggleHotkeyListening();
+            if (keep != "reading" && _isReadingModeListening) StopReadingModeListening();
+            UpdateRecordingFlag();
+        }
+
+        protected override void OnClosed(EventArgs e)
+        {
+            StopAllListening();
+            Microsoft.Win32.SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
+            LanguageManager.LanguageChanged -= OnLanguageChanged;
+            ConfigManager.Current.PropertyChanged -= OnExternalPreferenceChanged;
+            base.OnClosed(e);
         }
     }
 }

@@ -9,6 +9,9 @@ namespace FlowWheel.Core
     public class WindowManager
     {
         private readonly Dictionary<string, AppProfile> _appProfiles;
+        // _appProfiles is read on the low-level hook thread and mutated from Settings UI;
+        // unsynchronized Dictionary access can corrupt buckets or spin the hook thread.
+        private readonly object _profileLock = new();
 
         private readonly Dictionary<uint, (string name, DateTime timestamp)> _pidCache = new();
         private readonly object _cacheLock = new();
@@ -22,40 +25,59 @@ namespace FlowWheel.Core
 
         public void SyncProfiles()
         {
-            _appProfiles.Clear();
-            foreach (var item in ConfigManager.Current.AppProfiles)
+            lock (_profileLock)
             {
-                _appProfiles[item.ProcessName] = item;
+                _appProfiles.Clear();
+                foreach (var item in ConfigManager.Current.AppProfiles.ToArray())
+                {
+                    if (!string.IsNullOrWhiteSpace(item.ProcessName))
+                        _appProfiles[item.ProcessName] = item;
+                }
             }
         }
 
         public void AddProfile(string processName)
         {
-            if (!_appProfiles.ContainsKey(processName))
+            if (string.IsNullOrWhiteSpace(processName)) return;
+            bool added = false;
+            lock (_profileLock)
             {
-                var profile = new AppProfile { ProcessName = processName };
-                _appProfiles.Add(processName, profile);
-                ConfigManager.Current.AppProfiles.Add(profile);
-                ConfigManager.Save();
+                if (!_appProfiles.ContainsKey(processName))
+                {
+                    var profile = new AppProfile { ProcessName = processName };
+                    _appProfiles.Add(processName, profile);
+                    lock (ConfigManager.SaveSyncRoot) ConfigManager.Current.AppProfiles.Add(profile);
+                    added = true;
+                }
             }
+            if (added) ConfigManager.Save();
         }
 
         public void RemoveProfile(string processName)
         {
-            if (_appProfiles.ContainsKey(processName))
+            if (string.IsNullOrWhiteSpace(processName)) return;
+            bool removed = false;
+            lock (_profileLock)
             {
-                _appProfiles.Remove(processName);
-                ConfigManager.Current.AppProfiles.RemoveAll(p => p.ProcessName.Equals(processName, StringComparison.OrdinalIgnoreCase));
-                ConfigManager.Save();
+                if (_appProfiles.Remove(processName))
+                {
+                    lock (ConfigManager.SaveSyncRoot)
+                        ConfigManager.Current.AppProfiles.RemoveAll(p => p.ProcessName.Equals(processName, StringComparison.OrdinalIgnoreCase));
+                    removed = true;
+                }
             }
+            if (removed) ConfigManager.Save();
         }
 
         public AppProfile? GetProfile(string processName)
         {
             if (string.IsNullOrEmpty(processName)) return null;
-            if (_appProfiles.TryGetValue(processName, out var profile))
+            lock (_profileLock)
             {
-                return profile;
+                if (_appProfiles.TryGetValue(processName, out var profile))
+                {
+                    return profile;
+                }
             }
             return null;
         }
@@ -97,15 +119,15 @@ namespace FlowWheel.Core
 
             if (ConfigManager.Current.IsWhitelistMode)
             {
-                // Whitelist Mode: Block everything NOT in the list
-                // If in list -> Allowed (Not Blocked)
-                // If not in list -> Blocked
                 return (!exists, profile);
             }
             else
             {
-                // Blacklist Mode: Block only what IS in the list
-                return (exists, profile);
+                // In blacklist mode a profile with custom settings is an explicit
+                // allow-with-overrides exception; otherwise it would be impossible to
+                // use per-app settings for any allowed app in the default mode.
+                bool isBlocked = exists && profile?.UseCustomSettings != true;
+                return (isBlocked, profile);
             }
         }
 
@@ -113,6 +135,22 @@ namespace FlowWheel.Core
         public bool IsBlacklisted(NativeMethods.POINT pt)
         {
             return CheckProcessState(pt).isBlocked;
+        }
+
+        /// <summary>
+        /// PID of the (root) window under the given point, or 0 when there is none.
+        /// Used by the UIPI check to see whether the target belongs to an elevated process.
+        /// </summary>
+        public uint GetPidAt(NativeMethods.POINT pt)
+        {
+            IntPtr hWnd = NativeMethods.WindowFromPoint(pt);
+            if (hWnd == IntPtr.Zero) return 0;
+
+            IntPtr rootHwnd = NativeMethods.GetAncestor(hWnd, NativeMethods.GA_ROOT);
+            if (rootHwnd != IntPtr.Zero) hWnd = rootHwnd;
+
+            NativeMethods.GetWindowThreadProcessId(hWnd, out uint pid);
+            return pid;
         }
 
         private string GetProcessName(uint pid)
@@ -161,6 +199,12 @@ namespace FlowWheel.Core
 
             lock (_cacheLock)
             {
+                if (_pidCache.Count > 256)
+                {
+                    var now = DateTime.Now;
+                    foreach (var stale in _pidCache.Where(kv => (now - kv.Value.timestamp).TotalSeconds >= 10).Select(kv => kv.Key).ToList())
+                        _pidCache.Remove(stale);
+                }
                 _pidCache[pid] = (name, DateTime.Now);
             }
 

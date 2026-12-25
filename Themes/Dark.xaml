@@ -1,36 +1,95 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <!-- Dark Theme Colors -->
-    <Color x:Key="Color.Accent">#4DA6FF</Color>
-    <SolidColorBrush x:Key="Brush.Background" Color="#16161E"/>
-    <SolidColorBrush x:Key="Brush.Card.Background" Color="#1E1E2E"/>
-    <SolidColorBrush x:Key="Brush.Text.Primary" Color="#FFFFFF"/>
-    <SolidColorBrush x:Key="Brush.Text.Secondary" Color="#B0B0C0"/>
-    <SolidColorBrush x:Key="Brush.Border" Color="#3A3A4A"/>
+    <!-- Windows 11 dark Fluent neutrals; bright sky accent keeps text & buttons crisp. -->
+    <Color x:Key="Color.Accent">#4CC2FF</Color>
+
+    <!-- Surfaces -->
+    <SolidColorBrush x:Key="Brush.Background" Color="#171B22"/>
+    <SolidColorBrush x:Key="Brush.Sidebar.Background" Color="#1C212A"/>
+    <SolidColorBrush x:Key="Brush.Sidebar.GradientStart" Color="#1C212A"/>
+    <SolidColorBrush x:Key="Brush.Sidebar.GradientEnd" Color="#1C212A"/>
+    <SolidColorBrush x:Key="Brush.Card.Background" Color="#232A35"/>
+    <SolidColorBrush x:Key="Brush.Card.Border" Color="#343E4C"/>
+
+    <!-- Lines -->
+    <SolidColorBrush x:Key="Brush.Border" Color="#2E3744"/>
+    <SolidColorBrush x:Key="Brush.Divider" Color="#2E3744"/>
+
+    <!-- Typography -->
+    <SolidColorBrush x:Key="Brush.Text.Primary" Color="#F2F5F9"/>
+    <SolidColorBrush x:Key="Brush.Text.Secondary" Color="#C0CAD8"/>
+    <SolidColorBrush x:Key="Brush.Text.Tertiary" Color="#96A4B5"/>
+
+    <!-- Accent -->
     <SolidColorBrush x:Key="Brush.Accent" Color="{StaticResource Color.Accent}"/>
-    <SolidColorBrush x:Key="Brush.Sidebar.Background" Color="#1A1A28"/>
-    <SolidColorBrush x:Key="Brush.Sidebar.GradientStart" Color="#1E1E30"/>
-    <SolidColorBrush x:Key="Brush.Sidebar.GradientEnd" Color="#161622"/>
-    <SolidColorBrush x:Key="Brush.Header.AccentLine" Color="#4DA6FF"/>
-    <SolidColorBrush x:Key="Brush.Hover" Color="#2A2A3A"/>
-    <SolidColorBrush x:Key="Brush.Pressed" Color="#353550"/>
-    <SolidColorBrush x:Key="Brush.Control.Background" Color="#252535"/>
-    <SolidColorBrush x:Key="Brush.Control.Border" Color="#404055"/>
-    <SolidColorBrush x:Key="Brush.Input.Background" Color="#1E1E2E"/>
-    <SolidColorBrush x:Key="Brush.ListBox.Item.Hover" Color="#2A2A3E"/>
-    <SolidColorBrush x:Key="Brush.ListBox.Item.Selected" Color="#353555"/>
-    
+    <SolidColorBrush x:Key="Brush.Accent.Hover" Color="#73D1FF"/>
+    <SolidColorBrush x:Key="Brush.Accent.Pressed" Color="#38AAEA"/>
+    <SolidColorBrush x:Key="Brush.Accent.Soft" Color="#1C3B52"/>
+    <SolidColorBrush x:Key="Brush.IconTile.Border" Color="#2F5F86"/>
+    <SolidColorBrush x:Key="Brush.Action" Color="#FF8FB1"/>
+    <SolidColorBrush x:Key="Brush.Action.Hover" Color="#FFA5C0"/>
+    <SolidColorBrush x:Key="Brush.Action.Pressed" Color="#E97396"/>
+    <SolidColorBrush x:Key="Brush.OnAccent" Color="#06233B"/>
+    <SolidColorBrush x:Key="Brush.Header.AccentLine" Color="#4CC2FF"/>
+
+    <!-- Interaction -->
+    <SolidColorBrush x:Key="Brush.Hover" Color="#2C3542"/>
+    <SolidColorBrush x:Key="Brush.Pressed" Color="#374453"/>
+    <SolidColorBrush x:Key="Brush.Nav.Selected" Color="#1C3B54"/>
+    <SolidColorBrush x:Key="Brush.Nav.Selected.Border" Color="#00000000"/>
+
+    <!-- Controls -->
+    <SolidColorBrush x:Key="Brush.Control.Background" Color="#2B3441"/>
+    <SolidColorBrush x:Key="Brush.Control.Border" Color="#4B596B"/>
+    <SolidColorBrush x:Key="Brush.Control.Border.Hover" Color="#4CC2FF"/>
+    <SolidColorBrush x:Key="Brush.Input.Background" Color="#1B212B"/>
+    <SolidColorBrush x:Key="Brush.ListBox.Item.Hover" Color="#2C3542"/>
+    <SolidColorBrush x:Key="Brush.ListBox.Item.Selected" Color="#1C3B54"/>
+    <SolidColorBrush x:Key="Brush.Toggle.Off" Color="#5B6878"/>
+    <SolidColorBrush x:Key="Brush.Toggle.Thumb" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="Brush.Toggle.Thumb.On" Color="#06233B"/>
+    <SolidColorBrush x:Key="Brush.Slider.Track" Color="#3B4757"/>
+    <SolidColorBrush x:Key="Brush.Scrollbar.Thumb" Color="#5D6D80"/>
+    <SolidColorBrush x:Key="Brush.Scrollbar.ThumbHover" Color="#8496AA"/>
+
+    <!-- Semantic -->
+    <SolidColorBrush x:Key="Brush.Danger" Color="#FF8C7A"/>
+    <SolidColorBrush x:Key="Brush.Danger.Soft" Color="#432A2B"/>
+    <SolidColorBrush x:Key="Brush.Warning" Color="#FFC875"/>
+    <SolidColorBrush x:Key="Brush.Success" Color="#7EE2AE"/>
+
     <!-- Curve Control Colors -->
-    <SolidColorBrush x:Key="Brush.Curve.Background" Color="#1E1E2E"/>
-    <SolidColorBrush x:Key="Brush.Curve.Grid" Color="#3A3A4A"/>
-    <SolidColorBrush x:Key="Brush.Curve.Axis" Color="#808090"/>
-    <SolidColorBrush x:Key="Brush.Curve.Label" Color="#A0A0B0"/>
-    <SolidColorBrush x:Key="Brush.Curve.Diagonal" Color="#505060"/>
-    <SolidColorBrush x:Key="Brush.Curve.Line" Color="#4DA6FF"/>
-    <SolidColorBrush x:Key="Brush.Curve.Point" Color="#4DA6FF"/>
-    <SolidColorBrush x:Key="Brush.Curve.PointFill" Color="#1E1E2E"/>
-    
-    <!-- Overlay-specific colors (derived from Accent) -->
-    <SolidColorBrush x:Key="Brush.Overlay.Ring" Color="#4DA6FF"/>
-    <SolidColorBrush x:Key="Brush.Overlay.Glow" Color="#4DA6FF"/>
+    <SolidColorBrush x:Key="Brush.Curve.Background" Color="#1B212B"/>
+    <SolidColorBrush x:Key="Brush.Curve.Grid" Color="#2E3744"/>
+    <SolidColorBrush x:Key="Brush.Curve.Axis" Color="#8C9BAD"/>
+    <SolidColorBrush x:Key="Brush.Curve.Label" Color="#C0CAD8"/>
+    <SolidColorBrush x:Key="Brush.Curve.Diagonal" Color="#3B4A5C"/>
+    <SolidColorBrush x:Key="Brush.Curve.Line" Color="#4CC2FF"/>
+    <SolidColorBrush x:Key="Brush.Curve.Point" Color="#4CC2FF"/>
+    <SolidColorBrush x:Key="Brush.Curve.PointFill" Color="#1B212B"/>
+
+    <!-- Hero banner (BetterGI-style dashboard header) -->
+    <LinearGradientBrush x:Key="Brush.Hero.Background" StartPoint="0,0" EndPoint="1,1">
+        <GradientStop Color="#173B56" Offset="0"/>
+        <GradientStop Color="#1B2D40" Offset="0.52"/>
+        <GradientStop Color="#123C3D" Offset="1"/>
+    </LinearGradientBrush>
+    <SolidColorBrush x:Key="Brush.Hero.Border" Color="#2A4A63"/>
+    <SolidColorBrush x:Key="Brush.Hero.Blob" Color="#1FFFFFFF"/>
+    <SolidColorBrush x:Key="Brush.Hero.Badge" Color="#1D4A67"/>
+    <SolidColorBrush x:Key="Brush.Hero.Badge.Text" Color="#A6E1FF"/>
+    <SolidColorBrush x:Key="Brush.Hero.Tile" Color="#22384B"/>
+    <SolidColorBrush x:Key="Brush.Hero.Tile.Border" Color="#8DEBDD"/>
+
+    <!-- Overlay mascot: same mint-gem cursor-pack palette on every background. -->
+    <SolidColorBrush x:Key="Brush.Overlay.Ring" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="Brush.Overlay.RingShade" Color="#0A1B28" Opacity="0.55"/>
+    <SolidColorBrush x:Key="Brush.Overlay.Glow" Color="#2EC8B6"/>
+    <SolidColorBrush x:Key="Brush.Overlay.Face" Color="#F2FFFB" Opacity="0.98"/>
+    <SolidColorBrush x:Key="Brush.Overlay.Ink" Color="#143349"/>
+    <SolidColorBrush x:Key="Brush.Overlay.Direction" Color="#18A895"/>
+    <SolidColorBrush x:Key="Brush.Overlay.Edge" Color="#279E93" Opacity="0.92"/>
+    <SolidColorBrush x:Key="Brush.Overlay.Wing" Color="#5BDCC9"/>
+    <SolidColorBrush x:Key="Brush.Overlay.Gem" Color="#8DEBDD"/>
+    <SolidColorBrush x:Key="Brush.Overlay.Gem.Bright" Color="#C4FFF5"/>
 </ResourceDictionary>

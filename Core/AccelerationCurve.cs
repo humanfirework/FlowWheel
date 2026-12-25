@@ -6,7 +6,9 @@ namespace FlowWheel.Core
 {
     public static class AccelerationCurve
     {
-        // Cached sorted points for custom curve to avoid per-call sorting
+        // Cached sorted points for custom curve to avoid per-call sorting. Accessed from
+        // the scroll loop and the settings UI, so the fields must change as one unit.
+        private static readonly object CacheLock = new();
         private static List<CustomCurvePoint>? _cachedSortedPoints;
         private static int _cachedPointsHash;
 
@@ -82,7 +84,9 @@ namespace FlowWheel.Core
             {
                 if (x >= sortedPoints[i].X && x <= sortedPoints[i + 1].X)
                 {
-                    double t = (x - sortedPoints[i].X) / (sortedPoints[i + 1].X - sortedPoints[i].X);
+                    double span = sortedPoints[i + 1].X - sortedPoints[i].X;
+                    if (span <= 1e-12) return sortedPoints[i].Y;
+                    double t = (x - sortedPoints[i].X) / span;
                     t = SmoothStep(t);
                     return sortedPoints[i].Y + t * (sortedPoints[i + 1].Y - sortedPoints[i].Y);
                 }
@@ -98,12 +102,16 @@ namespace FlowWheel.Core
         internal static List<CustomCurvePoint> GetOrCacheSortedPoints(List<CustomCurvePoint> points)
         {
             int hash = ComputePointsHash(points);
-            if (_cachedSortedPoints != null && hash == _cachedPointsHash)
-                return _cachedSortedPoints;
+            lock (CacheLock)
+            {
+                if (_cachedSortedPoints != null && hash == _cachedPointsHash)
+                    return _cachedSortedPoints;
 
-            _cachedSortedPoints = points.OrderBy(p => p.X).ToList();
-            _cachedPointsHash = hash;
-            return _cachedSortedPoints;
+                var sorted = points.OrderBy(p => p.X).ToList();
+                _cachedSortedPoints = sorted;
+                _cachedPointsHash = hash;
+                return sorted;
+            }
         }
 
         private static int ComputePointsHash(List<CustomCurvePoint> points)
@@ -121,8 +129,11 @@ namespace FlowWheel.Core
         /// </summary>
         public static void InvalidateCache()
         {
-            _cachedSortedPoints = null;
-            _cachedPointsHash = 0;
+            lock (CacheLock)
+            {
+                _cachedSortedPoints = null;
+                _cachedPointsHash = 0;
+            }
         }
         
         private static double SmoothStep(double t)

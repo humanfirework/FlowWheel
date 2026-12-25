@@ -16,6 +16,20 @@ namespace FlowWheel.Core
         private const string GITHUB_API_URL = "https://api.github.com/repos/humanfirework/FlowWheel/releases/latest";
 
         private static readonly HttpClient _http = CreateHttpClient();
+        private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
+
+        public enum UpdateFailure
+        {
+            None,
+            Forbidden,
+            RateLimited,
+            InvalidResponse,
+            Draft,
+            InvalidTag,
+            Canceled,
+            Timeout,
+            RequestFailed
+        }
 
         public sealed class UpdateCheckResult
         {
@@ -26,7 +40,9 @@ namespace FlowWheel.Core
             public string AssetDownloadUrl { get; init; } = "";
             public string ReleasePageUrl { get; init; } = "";
             public string ReleaseNotes { get; init; } = "";
-            public string ErrorMessage { get; init; } = "";
+            // Core returns a language-neutral failure kind. The UI owns localized wording.
+            public UpdateFailure Failure { get; init; } = UpdateFailure.None;
+            public string ErrorDetail { get; init; } = "";
         }
 
         private sealed class GitHubRelease
@@ -70,7 +86,7 @@ namespace FlowWheel.Core
                     return new UpdateCheckResult
                     {
                         CurrentVersion = current,
-                        ErrorMessage = "GitHub API 请求被拒绝（可能触发限流或网络限制）。"
+                        Failure = UpdateFailure.Forbidden
                     };
                 }
 
@@ -79,26 +95,23 @@ namespace FlowWheel.Core
                     return new UpdateCheckResult
                     {
                         CurrentVersion = current,
-                        ErrorMessage = "GitHub API 请求过于频繁（HTTP 429）。"
+                        Failure = UpdateFailure.RateLimited
                     };
                 }
 
                 resp.EnsureSuccessStatusCode();
 
                 var json = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
-                var release = JsonSerializer.Deserialize<GitHubRelease>(json, new JsonSerializerOptions
-                {
-                    PropertyNameCaseInsensitive = true
-                });
+                var release = JsonSerializer.Deserialize<GitHubRelease>(json, JsonOptions);
 
                 if (release == null)
                 {
-                    return new UpdateCheckResult { CurrentVersion = current, ErrorMessage = "无法解析 GitHub Release 数据。" };
+                    return new UpdateCheckResult { CurrentVersion = current, Failure = UpdateFailure.InvalidResponse };
                 }
 
                 if (release.Draft)
                 {
-                    return new UpdateCheckResult { CurrentVersion = current, ErrorMessage = "最新 Release 为草稿（draft），已忽略。" };
+                    return new UpdateCheckResult { CurrentVersion = current, Failure = UpdateFailure.Draft };
                 }
 
                 var latestTag = (release.TagName ?? "").Trim();
@@ -110,7 +123,7 @@ namespace FlowWheel.Core
                         LatestTag = latestTag,
                         ReleasePageUrl = release.HtmlUrl ?? "",
                         ReleaseNotes = release.Body ?? "",
-                        ErrorMessage = $"无法从 tag 解析版本号：{latestTag}"
+                        Failure = UpdateFailure.InvalidTag
                     };
                 }
 
@@ -128,14 +141,25 @@ namespace FlowWheel.Core
                     ReleaseNotes = release.Body ?? ""
                 };
             }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                return new UpdateCheckResult { CurrentVersion = current, Failure = UpdateFailure.Canceled };
+            }
             catch (OperationCanceledException)
             {
-                return new UpdateCheckResult { CurrentVersion = current, ErrorMessage = "更新检查已取消。" };
+                // HttpClient reports its ten-second Timeout as a cancellation with no user
+                // cancellation requested. Do not tell the user that they canceled the check.
+                return new UpdateCheckResult { CurrentVersion = current, Failure = UpdateFailure.Timeout };
             }
             catch (Exception ex)
             {
                 Debug.WriteLine($"Update check failed: {ex}");
-                return new UpdateCheckResult { CurrentVersion = current, ErrorMessage = $"更新检查失败：{ex.Message}" };
+                return new UpdateCheckResult
+                {
+                    CurrentVersion = current,
+                    Failure = UpdateFailure.RequestFailed,
+                    ErrorDetail = ex.Message
+                };
             }
         }
 
@@ -184,6 +208,13 @@ namespace FlowWheel.Core
             if (Version.TryParse(s, out var parsed) && parsed != null)
             {
                 version = parsed;
+                return true;
+            }
+
+            // Accept single-segment tags such as "v2" (Version.TryParse needs major.minor).
+            if (int.TryParse(s, out int major) && major >= 0)
+            {
+                version = new Version(major, 0, 0);
                 return true;
             }
 

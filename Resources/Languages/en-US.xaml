@@ -3,14 +3,22 @@
                     xmlns:s="clr-namespace:System;assembly=mscorlib">
     <s:String x:Key="WindowTitle">FlowWheel Settings</s:String>
     <s:String x:Key="AppName">FlowWheel</s:String>
+
+    <!-- Hero banner -->
+    <s:String x:Key="HeroBadge">Free &amp; open source</s:String>
+    <s:String x:Key="HeroTagline">Drag to scroll, smooth as flow</s:String>
+    <s:String x:Key="HeroHint">Hold the trigger button and drag: the page follows your mouse in any direction</s:String>
     
     <!-- Navigation -->
     <s:String x:Key="NavGeneral">General</s:String>
-    <s:String x:Key="NavBehavior">Behavior</s:String>
+    <s:String x:Key="NavBehavior">Trigger &amp; wheel</s:String>
+    <s:String x:Key="NavMotion">Feel &amp; curve</s:String>
     <s:String x:Key="NavFilter">App Filter</s:String>
     <s:String x:Key="NavShortcuts">Shortcuts</s:String>
     <s:String x:Key="NavAbout">About</s:String>
     <s:String x:Key="NavAdvanced">Advanced</s:String>
+    <s:String x:Key="NavGroupScroll">Scroll control</s:String>
+    <s:String x:Key="NavGroupApps">Apps &amp; shortcuts</s:String>
     
     <!-- Sections -->
     <s:String x:Key="SectionLanguage">Language</s:String>
@@ -42,10 +50,12 @@
     <!-- Settings -->
     <s:String x:Key="LabelLanguage">Language</s:String>
     <s:String x:Key="LabelPerformanceMode">Performance Mode</s:String>
-    <s:String x:Key="DescPerformanceMode">Power Saver uses least resources, High Performance is smoothest</s:String>
+    <s:String x:Key="DescPerformanceMode">Only affects FlowWheel's own scroll pump rate and overlay animation fps: Power Saver uses less CPU, High Performance feels more responsive. It does not speed up Windows or other apps.</s:String>
     <s:String x:Key="PerfPowerSaver">Power Saver (30Hz)</s:String>
     <s:String x:Key="PerfBalanced">Balanced (60Hz)</s:String>
     <s:String x:Key="PerfHighPerf">High Performance (120Hz)</s:String>
+    <s:String x:Key="PerfModeHintFormat">Current: scroll pump {0} Hz · overlay cap {1}</s:String>
+    <s:String x:Key="PerfOverlayUncapped">display refresh rate</s:String>
     <s:String x:Key="CheckEnable">Enable Auto-Scroll</s:String>
     <s:String x:Key="DescEnable">Turn on/off the auto-scroll functionality</s:String>
     <s:String x:Key="CheckStartup">Start with Windows</s:String>
@@ -53,11 +63,13 @@
     <s:String x:Key="LabelHideTrayIcon">Hide Tray Icon</s:String>
     <s:String x:Key="DescHideTrayIcon">FlowWheel keeps running in the background; run the program again to open settings</s:String>
     <s:String x:Key="TrayStatusVisible">Tray icon is visible</s:String>
+    <s:String x:Key="TrayStatusVisible.Localized">Tray icon is visible</s:String>
+    <s:String x:Key="TrayStatusHidden.Localized">Tray icon is hidden</s:String>
     <s:String x:Key="TrayStatusHidden">Tray icon is hidden</s:String>
     <s:String x:Key="CheckSyncScroll">Multi-Screen Sync Scroll</s:String>
     <s:String x:Key="DescSyncScroll">Scroll multiple windows simultaneously</s:String>
     <s:String x:Key="CheckReadingMode">Enable Reading Mode</s:String>
-    <s:String x:Key="DescReadingMode">Double-click middle mouse to activate constant scroll</s:String>
+    <s:String x:Key="DescReadingMode">Use the reading-mode hotkey (Ctrl+Alt+R by default) to start or stop constant scrolling</s:String>
     <s:String x:Key="TipReadingModeSpeed">💡 Tip: Scroll the mouse wheel in reading mode to adjust speed in real-time</s:String>
     <s:String x:Key="LabelReadingModeHotkey">Reading Mode Hotkey</s:String>
     <s:String x:Key="DescReadingModeHotkey">Independent hotkey for reading mode (e.g., Ctrl+Alt+R)</s:String>
@@ -147,7 +159,7 @@
     <!-- Filtering -->
     <s:String x:Key="RadioBlacklist">Blacklist (Block selected)</s:String>
     <s:String x:Key="RadioWhitelist">Whitelist (Allow only selected)</s:String>
-    <s:String x:Key="FilterBlacklistHelp">Processes in this list will be ignored (auto-scroll disabled).</s:String>
+    <s:String x:Key="FilterBlacklistHelp">Auto-scroll is off for processes in this list. Turn on custom settings for an entry to allow it as an exception with its own speed and dead zone.</s:String>
     <s:String x:Key="FilterWhitelistHelp">Only processes in this list will have auto-scroll enabled.</s:String>
     <s:String x:Key="LabelAlipay">Alipay</s:String>
     <s:String x:Key="LabelWeChatPay">WeChat Pay</s:String>
@@ -172,7 +184,111 @@
     <s:String x:Key="TrayRunning">FlowWheel (Running)</s:String>
     <s:String x:Key="TrayPaused">FlowWheel (Paused)</s:String>
 
+    <!-- UIPI / hook failures -->
+    <s:String x:Key="TrayElevationTitle">Administrator required</s:String>
+    <s:String x:Key="TrayElevationText">That window runs elevated, so FlowWheel cannot control it. Click here to restart FlowWheel as administrator.</s:String>
+    <s:String x:Key="ErrHookInstallFailed">Failed to install the input hook — FlowWheel will not work. Usually caused by security software blocking hooks, or by controlling an elevated window while running un-elevated.</s:String>
+    <s:String x:Key="ErrStartupFailed">Could not update Start with Windows. Check whether your account may write to startup entries or whether security software is blocking the registry change.</s:String>
+
     <s:String x:Key="BtnCheckUpdate">Check for Updates</s:String>
     <s:String x:Key="BtnLicense">License</s:String>
     <s:String x:Key="AppDescription">Smooth, browser-style middle-click auto-scroll for Windows with inertia and multi-screen sync.</s:String>
+
+    <s:String x:Key="UpdateErrorForbidden">The GitHub API refused the request (rate limiting or network restrictions).</s:String>
+    <s:String x:Key="UpdateErrorRateLimited">The GitHub API rate limit was exceeded (HTTP 429).</s:String>
+    <s:String x:Key="UpdateErrorInvalidResponse">Could not read the GitHub Release data.</s:String>
+    <s:String x:Key="UpdateErrorDraft">The latest Release is a draft and was ignored.</s:String>
+    <s:String x:Key="UpdateErrorInvalidTag">Could not parse a version number from the tag: {0}</s:String>
+    <s:String x:Key="UpdateErrorCanceled">The update check was canceled.</s:String>
+    <s:String x:Key="UpdateErrorTimeout">The update check timed out before GitHub responded (10 seconds). Check your connection and try again.</s:String>
+    <s:String x:Key="UpdateErrorFailure">Update check failed: {0}</s:String>
+    <!-- Update badge & per-app profile editor -->
+    <s:String x:Key="UpdateAvailableBadge">New version {0} available — click "Check for Updates"</s:String>
+    <s:String x:Key="DescProfileEditor">Select an app in the list above to override its scroll settings</s:String>
+    <s:String x:Key="LabelProfileCustom">Use custom settings</s:String>
+    <s:String x:Key="DescProfileCustom">When on, this app uses the speed and dead zone below. In blacklist mode it is also allowed as an exception.</s:String>
+
+    <!-- Smooth wheel & system theme -->
+    <s:String x:Key="SectionSmoothWheel">Smooth Wheel</s:String>
+    <s:String x:Key="LabelSmoothWheel">Enable smooth wheel</s:String>
+    <s:String x:Key="DescSmoothWheel">Turns hard wheel notches into a soft eased scroll; hold Ctrl/Shift/Alt/Win to pass through natively</s:String>
+    <s:String x:Key="LabelSmoothWheelDuration">Animation duration</s:String>
+    <s:String x:Key="DescSmoothWheelNote">Longer feels softer, shorter feels more responsive</s:String>
+    <s:String x:Key="LabelFollowSystemTheme">Follow system theme</s:String>
+
+    <!-- UI refresh: page subtitles, appearance, dialogs & splash -->
+    <s:String x:Key="PageTitle.General">General</s:String>
+    <s:String x:Key="PageTitle.Behavior">Trigger &amp; wheel</s:String>
+    <s:String x:Key="PageTitle.Motion">Feel &amp; curve</s:String>
+    <s:String x:Key="PageTitle.Advanced">Advanced</s:String>
+    <s:String x:Key="PageTitle.Filter">App filter</s:String>
+    <s:String x:Key="PageTitle.Shortcuts">Shortcuts</s:String>
+    <s:String x:Key="PageTitle.About">About FlowWheel</s:String>
+    <s:String x:Key="NavGeneralDesc">Language, performance and startup options</s:String>
+    <s:String x:Key="NavBehaviorDesc">Trigger options, trigger mode, smooth wheel and delay start</s:String>
+    <s:String x:Key="NavMotionDesc">Sensitivity, acceleration curve and reading mode</s:String>
+    <s:String x:Key="NavAdvancedDesc">Fine-tune scroll physics and the overlay indicator</s:String>
+    <s:String x:Key="NavFilterDesc">Choose which applications auto-scroll applies to</s:String>
+    <s:String x:Key="NavShortcutsDesc">Global hotkeys and trigger key</s:String>
+    <s:String x:Key="NavAboutDesc">Version, links and ways to support the project</s:String>
+    <s:String x:Key="SectionAppearance">Appearance</s:String>
+    <s:String x:Key="AdvancedToggleTitle">Fine-grained parameters</s:String>
+    <s:String x:Key="AdvancedToggleDesc">Turn on to tune scroll physics such as friction, inertia and response time. Intended for advanced users.</s:String>
+    <s:String x:Key="DlgSelectIcon">Select custom icon</s:String>
+    <s:String x:Key="UpdateUpToDate">You are using the latest version.</s:String>
+    <s:String x:Key="UpdateCheckTitle">Check for updates</s:String>
+    <s:String x:Key="UpdateFailed">Failed to check for updates:</s:String>
+    <s:String x:Key="UpdateCurrentLabel">Current:</s:String>
+    <s:String x:Key="UpdateNoNotes">No release notes.</s:String>
+    <s:String x:Key="ErrorTitle">Error</s:String>
+    <s:String x:Key="SplashTagline">Global auto-scroll utility</s:String>
+    <s:String x:Key="SplashInitializing">Initializing</s:String>
+    <s:String x:Key="SplashLoadingConfig">Loading configuration...</s:String>
+    <s:String x:Key="SplashApplyingSettings">Applying settings...</s:String>
+    <s:String x:Key="SplashInitializingEngine">Initializing scroll engine...</s:String>
+    <s:String x:Key="SplashStarting">Starting up...</s:String>
+    <s:String x:Key="LabelDisplayLanguage">Display language</s:String>
+    <s:String x:Key="HeroStatusRunning">Auto-scroll is running</s:String>
+    <s:String x:Key="HeroStatusPaused">Auto-scroll is paused</s:String>
+
+    <!-- Config & diagnostics page -->
+    <s:String x:Key="NavConfigDiag">Config &amp; diagnostics</s:String>
+    <s:String x:Key="PageTitle.ConfigDiag">Config &amp; diagnostics</s:String>
+    <s:String x:Key="NavConfigDiagDesc">Back up or restore settings, inspect runtime status and reset defaults</s:String>
+    <s:String x:Key="SectionConfigBackup">Configuration backup</s:String>
+    <s:String x:Key="DescConfigBackup">Export every setting (app filters, hotkeys and per-app profiles included) to a JSON backup, or restore from one.</s:String>
+    <s:String x:Key="BtnExportConfig">Export config</s:String>
+    <s:String x:Key="BtnImportConfig">Import config</s:String>
+    <s:String x:Key="BtnOpenConfigFolder">Open config folder</s:String>
+    <s:String x:Key="ConfigExportSuccess">Exported to: {0}</s:String>
+    <s:String x:Key="ConfigExportFailed">Export failed: {0}</s:String>
+    <s:String x:Key="ConfigImportSuccess">Settings imported and applied. The previous config was backed up as config.json.bak.</s:String>
+    <s:String x:Key="ConfigImportFailed">Import failed: {0}</s:String>
+    <s:String x:Key="ConfigImportTitle">Import configuration</s:String>
+    <s:String x:Key="ConfigResetSuccess">All settings restored to defaults. The previous config was backed up as config.json.bak.</s:String>
+    <s:String x:Key="ConfigResetFailed">Reset failed: {0}</s:String>
+    <s:String x:Key="ConfigResetConfirmTitle">Reset all settings</s:String>
+    <s:String x:Key="ConfigResetConfirmMessage">Restore language, appearance, scrolling parameters, filters, shortcuts and performance mode to defaults? The previous config will be backed up as config.json.bak.</s:String>
+    <s:String x:Key="SectionDiagnostics">Runtime diagnostics</s:String>
+    <s:String x:Key="DiagLabelApp">Status</s:String>
+    <s:String x:Key="DiagLabelHooks">Input hooks</s:String>
+    <s:String x:Key="DiagLabelAdmin">Elevation</s:String>
+    <s:String x:Key="DiagLabelTrigger">Trigger</s:String>
+    <s:String x:Key="DiagLabelPerf">Performance</s:String>
+    <s:String x:Key="DiagLabelConfig">Config file</s:String>
+    <s:String x:Key="DiagAppRunning">Auto-scroll enabled</s:String>
+    <s:String x:Key="DiagAppPaused">Auto-scroll paused</s:String>
+    <s:String x:Key="DiagHooksOk">Mouse hook OK · Keyboard hook OK</s:String>
+    <s:String x:Key="DiagHooksPartial">Mouse hook {0} · Keyboard hook {1}</s:String>
+    <s:String x:Key="DiagHookOk">OK</s:String>
+    <s:String x:Key="DiagHookMissing">not ready</s:String>
+    <s:String x:Key="DiagAdminYes">Yes — can control elevated windows</s:String>
+    <s:String x:Key="DiagAdminNo">No — restart as administrator to control elevated windows</s:String>
+    <s:String x:Key="DiagPerfFormat">{0} · scroll pump {1} Hz · overlay cap {2}</s:String>
+    <s:String x:Key="BtnCopyDiagnostics">Copy diagnostics</s:String>
+    <s:String x:Key="BtnRefreshDiagnostics">Refresh</s:String>
+    <s:String x:Key="DiagCopied">Diagnostics copied to clipboard.</s:String>
+    <s:String x:Key="SectionReset">Reset</s:String>
+    <s:String x:Key="DescResetAll">Restore language, appearance, scrolling parameters, filters, shortcuts and performance mode to factory defaults.</s:String>
+    <s:String x:Key="BtnResetEverything">Reset all settings</s:String>
 </ResourceDictionary>

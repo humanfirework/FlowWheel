@@ -9,9 +9,9 @@
     <UseWindowsForms>true</UseWindowsForms>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>app.ico</ApplicationIcon>
-    <Version>1.8.0</Version>
-    <AssemblyVersion>1.8.0.0</AssemblyVersion>
-    <FileVersion>1.8.0.0</FileVersion>
+    <Version>1.8.2</Version>
+    <AssemblyVersion>1.8.2.0</AssemblyVersion>
+    <FileVersion>1.8.2.0</FileVersion>
 
     <!-- Don't copy XML doc files from NuGet packages to output -->
     <AllowedReferenceRelatedFileExtensions>.pdb</AllowedReferenceRelatedFileExtensions>
@@ -55,16 +55,32 @@
 
   <ItemGroup>
     <!-- 嵌入资源 -->
+    <Resource Include="Assets\icons\flowwheel-app.png" />
+    <Resource Include="Assets\icons\hero-mascot.png" />
     <Resource Include="Assets\alipay_qr.jpg" />
     <Resource Include="Assets\weixin.jpg" />
-    <None Update="app.ico">
+    <Content Include="app.ico">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </None>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </Content>
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Keep 15k+ promo/node_modules and docs files out of MSBuild None-item evaluation -->
+    <None Remove="promo\**\*;docs\**\*;.workbuddy\**\*;.codebuddy\**\*;.mimosa\**\*" />
+    <!-- The standalone checks live under tests and have their own Main entry point. -->
+    <Compile Remove="tests\**\*.cs" />
+    <None Remove="tests\**\*" />
+    <EmbeddedResource Remove="tests\**\*" />
+    <!-- Build-time icon generator source (WPF tool, not part of the app). -->
+    <Compile Remove="tools\**\*.cs" />
+    <None Remove="tools\**\*.cs" />
   </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Markdig" Version="0.42.0" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.3179.45" />
+    <PackageReference Include="WPF-UI" Version="4.3.0" />
   </ItemGroup>
 
 </Project>

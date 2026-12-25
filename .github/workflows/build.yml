@@ -3,10 +3,15 @@ name: Build FlowWheel
 on:
   push:
     tags:
-      - 'v*' # Trigger on version tags (v1.0, v20.15.10, etc.)
+      - 'v*' # Trigger on version tags (v1.8.2, v2.0.0, etc.)
   pull_request:
     branches: [ "main", "master" ]
-  workflow_dispatch: # Allows manual trigger
+  workflow_dispatch: # Allows manual trigger (builds an artifact; no release)
+
+# The tag workflow creates a GitHub Release and commits the updated Scoop manifest
+# back to main, both of which need write access on the default GITHUB_TOKEN.
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -19,30 +24,53 @@ jobs:
       uses: actions/setup-dotnet@v4
       with:
         dotnet-version: 10.0.x
-        # If .NET 10 is preview, we might need include-prerelease: true if using older setup-dotnet,
-        # but specifying version usually works. Since 10 is very new, we'll try standard way.
+
+    - name: Resolve version
+      id: version
+      shell: pwsh
+      run: |
+        [xml]$project = Get-Content -LiteralPath FlowWheel.csproj -Raw
+        $csprojVersion = ($project.Project.PropertyGroup | Where-Object { $_.Version } | Select-Object -First 1).Version
+        if (-not $csprojVersion) { throw "Could not read <Version> from FlowWheel.csproj" }
+
+        $refName = "${{ github.ref_name }}"
+        if ($refName -match '^v?(\d+\.\d+\.\d+)$') {
+          $tagVersion = $Matches[1]
+          if ($tagVersion -ne $csprojVersion) {
+            throw "Tag version v$tagVersion does not match FlowWheel.csproj <Version>$csprojVersion</Version>. Bump the project version and commit it before tagging."
+          }
+          $version = $tagVersion
+        } else {
+          $version = $csprojVersion
+        }
+        "version=$version" >> $env:GITHUB_OUTPUT
+        Write-Host "Resolved build version: $version (ref: $refName)"
 
     - name: Restore dependencies
       run: dotnet restore
 
     - name: Publish (Self-Contained)
+      shell: pwsh
       run: |
-        dotnet publish FlowWheel.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o ./publish
-        # Note: We copy Assets manually if SingleFile doesn't handle content files perfectly, 
-        # but CopyToOutputDirectory usually puts them next to the single exe.
-      
-    - name: Verify Assets
+        dotnet publish FlowWheel.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:Version=${{ steps.version.outputs.version }} -p:AssemblyVersion=${{ steps.version.outputs.version }}.0 -p:FileVersion=${{ steps.version.outputs.version }}.0 -o ./publish
+
+    - name: Verify publish output
+      shell: pwsh
       run: |
-        if (Test-Path "publish\Assets") { Write-Host "Assets folder exists." } else { Write-Host "Warning: Assets folder missing!" }
+        # Assets/icons/*.png are embedded WPF resources; app.ico must ship next to the exe
+        # because the tray icon loads it at runtime for crisp per-DPI frames.
+        if (-not (Test-Path "publish\FlowWheel.exe")) { throw "publish\FlowWheel.exe is missing" }
+        if (-not (Test-Path "publish\app.ico")) { throw "publish\app.ico is missing (tray icon requires it next to FlowWheel.exe)" }
+        Write-Host "publish\FlowWheel.exe and publish\app.ico are present."
 
     - name: Create Zip Archive
       if: startsWith(github.ref, 'refs/tags/')
+      shell: pwsh
       run: |
-        if (Test-Path "publish\Assets") { Remove-Item "publish\Assets" -Recurse -Force }
-        Compress-Archive -Path publish\* -DestinationPath FlowWheel-Windows-x64.zip
+        Compress-Archive -Path publish\* -DestinationPath FlowWheel-Windows-x64.zip -Force
 
     - name: Create Release
-      uses: softprops/action-gh-release@v1
+      uses: softprops/action-gh-release@v2
       if: startsWith(github.ref, 'refs/tags/')
       with:
         files: FlowWheel-Windows-x64.zip
@@ -73,6 +101,7 @@ jobs:
 
     - name: Commit updated manifest
       if: startsWith(github.ref, 'refs/tags/')
+      shell: pwsh
       run: |
         git config user.name "github-actions[bot]"
         git config user.email "github-actions[bot]@users.noreply.github.com"

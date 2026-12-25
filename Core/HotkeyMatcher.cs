@@ -9,7 +9,9 @@ namespace FlowWheel.Core
         private bool _needsCtrl = false;
         private bool _needsShift = false;
         private bool _needsAlt = false;
+        private bool _needsWin = false;
         private int _vkCode = 0;
+        private string _mouseButton = "";
 
         private static readonly HashSet<string> _modifierKeys = new(StringComparer.OrdinalIgnoreCase)
         {
@@ -29,6 +31,11 @@ namespace FlowWheel.Core
             {
                 var part = p.Trim();
                 if (string.IsNullOrEmpty(part)) continue;
+                // Compare using the same canonical tokens the runtime parser accepts;
+                // otherwise "Control+Alt+S" and "Ctrl+Alt+S" would evade conflict checks.
+                if (part.Equals("Ctrl", StringComparison.OrdinalIgnoreCase) || part.Equals("Control", StringComparison.OrdinalIgnoreCase)) part = "Ctrl";
+                else if (part.Equals("Win", StringComparison.OrdinalIgnoreCase) || part.Equals("Windows", StringComparison.OrdinalIgnoreCase)) part = "Win";
+                else if (KeyTokens.TryParseVirtualKey(part, out int virtualKey)) part = KeyTokens.FromVirtualKey(virtualKey) ?? part;
                 parts.Add(part);
             }
             return string.Join("+", parts);
@@ -47,12 +54,32 @@ namespace FlowWheel.Core
 
             ParseIfChanged(hotkey);
 
-            if (_needsCtrl != NativeMethods.IsCtrlPressed()) return false;
-            if (_needsAlt != NativeMethods.IsAltPressed()) return false;
-            if (_needsShift != NativeMethods.IsShiftPressed()) return false;
+            if (!ModifiersMatch()) return false;
             if (_vkCode > 0 && vkCode == _vkCode) return true;
             return false;
         }
+
+        /// <summary>Matches mouse-button global hotkeys captured by the settings page.</summary>
+        public bool IsMouseButtonMatch(int message, int mouseData, string hotkey)
+        {
+            if (string.IsNullOrEmpty(hotkey)) return false;
+            ParseIfChanged(hotkey);
+            if (_mouseButton.Length == 0 || !ModifiersMatch()) return false;
+            string pressed = message switch
+            {
+                NativeMethods.WM_MBUTTONDOWN => "MiddleMouse",
+                NativeMethods.WM_XBUTTONDOWN when mouseData == 1 => "XButton1",
+                NativeMethods.WM_XBUTTONDOWN when mouseData == 2 => "XButton2",
+                _ => ""
+            };
+            return pressed == _mouseButton;
+        }
+
+        private bool ModifiersMatch() =>
+            _needsCtrl == NativeMethods.IsCtrlPressed()
+            && _needsAlt == NativeMethods.IsAltPressed()
+            && _needsShift == NativeMethods.IsShiftPressed()
+            && _needsWin == NativeMethods.IsWinPressed();
 
         private void ParseIfChanged(string hotkey)
         {
@@ -62,22 +89,22 @@ namespace FlowWheel.Core
             _needsCtrl = false;
             _needsShift = false;
             _needsAlt = false;
+            _needsWin = false;
             _vkCode = 0;
+            _mouseButton = "";
 
             string[] parts = hotkey.Split('+');
             foreach (var part in parts)
             {
                 var p = part.Trim();
-                if (p.Equals("Ctrl", StringComparison.OrdinalIgnoreCase)) _needsCtrl = true;
+                if (p.Equals("Ctrl", StringComparison.OrdinalIgnoreCase) || p.Equals("Control", StringComparison.OrdinalIgnoreCase)) _needsCtrl = true;
                 else if (p.Equals("Alt", StringComparison.OrdinalIgnoreCase)) _needsAlt = true;
                 else if (p.Equals("Shift", StringComparison.OrdinalIgnoreCase)) _needsShift = true;
-                else
-                {
-                    if (p.Length == 1 && char.IsLetter(p[0]))
-                        _vkCode = (int)char.ToUpper(p[0]);
-                    else if (p.StartsWith("F") && int.TryParse(p.Substring(1), out int fNum) && fNum >= 1 && fNum <= 24)
-                        _vkCode = NativeMethods.VK_F1 + fNum - 1;
-                }
+                else if (p.Equals("Win", StringComparison.OrdinalIgnoreCase) || p.Equals("Windows", StringComparison.OrdinalIgnoreCase)) _needsWin = true;
+                else if (KeyTokens.TryParseVirtualKey(p, out int keyCode)) _vkCode = keyCode;
+                else if (p.Equals("MiddleMouse", StringComparison.OrdinalIgnoreCase) || p.Equals("Middle", StringComparison.OrdinalIgnoreCase)) _mouseButton = "MiddleMouse";
+                else if (p.Equals("XButton1", StringComparison.OrdinalIgnoreCase)) _mouseButton = "XButton1";
+                else if (p.Equals("XButton2", StringComparison.OrdinalIgnoreCase)) _mouseButton = "XButton2";
             }
         }
     }

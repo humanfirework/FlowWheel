@@ -16,16 +16,30 @@ namespace FlowWheel.Core
         private readonly ScrollEngine _engine;
         private readonly WindowManager _windowManager;
         private OverlayWindow? _overlay;
-        private long _lastUiUpdateTick = 0;
-        private const long UiUpdateInterval = 50 * 10000;
+        // Coalesces visual updates into at most one pending Render-priority callback,
+        // so a 1000Hz gaming mouse never queues a backlog of overlay redraws.
+        private int _visualDispatchPending;
+        private readonly object _visualSync = new object();
+        private DirectionVector _pendingVisualDirection;
+        private double _pendingVisualDistance;
+        private DirectionVector _lastDirection;
 
-        private bool _isActive = false;
-        private bool _isEnabled = true;
+        private volatile bool _isActive = false;
+        private volatile bool _isEnabled = true;
+
+        /// <summary>True while SettingsWindow is capturing a hotkey — triggers must stay dormant.</summary>
+        private static bool _isRecordingHotkey;
+        public static bool IsRecordingHotkey
+        {
+            get => Volatile.Read(ref _isRecordingHotkey);
+            set => Volatile.Write(ref _isRecordingHotkey, value);
+        }
 
         private string _triggerBaseKey = "MiddleMouse";
         private bool _triggerNeedsCtrl = false;
         private bool _triggerNeedsShift = false;
         private bool _triggerNeedsAlt = false;
+        private bool _triggerNeedsWin = false;
         private int _triggerVkCode = 0;
 
         private string _lastParsedTriggerKey = "";
@@ -43,7 +57,14 @@ namespace FlowWheel.Core
         public bool IsEnabled
         {
             get => _isEnabled;
-            set => _isEnabled = value;
+            set
+            {
+                if (_isEnabled == value) return;
+                _isEnabled = value;
+                // Disabling the feature from Settings or the tray must also release an active
+                // drag. Otherwise input handlers turn off and the engine keeps scrolling.
+                if (!value) StopAutoScroll();
+            }
         }
 
         private void ParseTriggerKey(string triggerKey)
@@ -54,78 +75,69 @@ namespace FlowWheel.Core
             _triggerNeedsCtrl = false;
             _triggerNeedsShift = false;
             _triggerNeedsAlt = false;
+            _triggerNeedsWin = false;
             _triggerVkCode = 0;
 
             string[] parts = triggerKey.Split('+');
-            for (int i = 0; i < parts.Length; i++)
+            string? basePart = null;
+            foreach (string rawPart in parts)
             {
-                string part = parts[i].Trim();
-                if (i < parts.Length - 1)
+                string part = rawPart.Trim();
+                switch (part.ToLowerInvariant())
                 {
-                    switch (part.ToLower())
-                    {
-                        case "ctrl":
-                        case "control":
-                            _triggerNeedsCtrl = true;
-                            break;
-                        case "shift":
-                            _triggerNeedsShift = true;
-                            break;
-                        case "alt":
-                            _triggerNeedsAlt = true;
-                            break;
-                    }
+                    case "ctrl":
+                    case "control":
+                        _triggerNeedsCtrl = true;
+                        continue;
+                    case "shift":
+                        _triggerNeedsShift = true;
+                        continue;
+                    case "alt":
+                        _triggerNeedsAlt = true;
+                        continue;
+                    case "win":
+                    case "windows":
+                        _triggerNeedsWin = true;
+                        continue;
+                    default:
+                        if (part.Length > 0) basePart = part;
+                        break;
+                }
+            }
+
+            _triggerBaseKey = "";
+            if (basePart != null)
+            {
+                string normalizedKey = basePart.ToLowerInvariant();
+                if (KeyTokens.TryParseVirtualKey(basePart, out int virtualKey))
+                {
+                    _triggerVkCode = virtualKey;
+                    _triggerBaseKey = KeyTokens.FromVirtualKey(virtualKey) ?? basePart;
                 }
                 else
                 {
-                    string normalizedKey = part.ToLower();
-
-                    if (normalizedKey.StartsWith("f") && int.TryParse(part.Substring(1), out int fNum) && fNum >= 1 && fNum <= 24)
+                    _triggerBaseKey = normalizedKey switch
                     {
-                        _triggerVkCode = NativeMethods.VK_F1 + fNum - 1;
-                        _triggerBaseKey = "F" + fNum;
-                    }
-                    else if (normalizedKey.Length == 1 && normalizedKey[0] >= 'a' && normalizedKey[0] <= 'z')
-                    {
-                        _triggerVkCode = (int)char.ToUpper(normalizedKey[0]);
-                        _triggerBaseKey = char.ToUpper(normalizedKey[0]).ToString();
-                    }
-                    else if (normalizedKey.Length == 1 && normalizedKey[0] >= '0' && normalizedKey[0] <= '9')
-                    {
-                        _triggerVkCode = (int)'0' + (normalizedKey[0] - '0');
-                        _triggerBaseKey = "D" + normalizedKey[0];
-                    }
-                    else
-                    {
-                        _triggerBaseKey = normalizedKey switch
-                        {
-                            "middlemouse" => "MiddleMouse",
-                            "xbutton1" => "XButton1",
-                            "xbutton2" => "XButton2",
-                            _ => part
-                        };
-                    }
+                        "middlemouse" => "MiddleMouse",
+                        "xbutton1" => "XButton1",
+                        "xbutton2" => "XButton2",
+                        _ => basePart
+                    };
                 }
             }
         }
 
         private bool CheckModifiers()
         {
-            if (!_triggerNeedsCtrl && !_triggerNeedsAlt && !_triggerNeedsShift)
-            {
-                return true;
-            }
-
-            bool isCtrlPressed = NativeMethods.IsCtrlPressed();
-            bool isAltPressed = NativeMethods.IsAltPressed();
-            bool isShiftPressed = NativeMethods.IsShiftPressed();
-
-            return _triggerNeedsCtrl == isCtrlPressed
-                && _triggerNeedsAlt == isAltPressed
-                && _triggerNeedsShift == isShiftPressed;
+            // Exact modifier match: a bare "MiddleMouse" trigger must not fire while
+            // Ctrl/Shift/Alt/Win is held (those are usually app shortcuts like Ctrl+click).
+            return _triggerNeedsCtrl == NativeMethods.IsCtrlPressed()
+                && _triggerNeedsAlt == NativeMethods.IsAltPressed()
+                && _triggerNeedsShift == NativeMethods.IsShiftPressed()
+                && _triggerNeedsWin == NativeMethods.IsWinPressed();
         }
 
-        public AutoScrollManager(MouseHook hook, KeyboardHook keyboardHook, ScrollEngine engine, WindowManager windowManager)
+        public AutoScrollManager(MouseHook hook, KeyboardHook? keyboardHook, ScrollEngine engine, WindowManager windowManager)
         {
             _hook = hook;
             _keyboardHook = keyboardHook;
@@ -142,6 +154,7 @@ namespace FlowWheel.Core
                 _keyboardHook.KeyboardEvent += OnKeyboardEvent;
             }
             _engine.Stopped += OnEngineStopped;
+            _engine.InertiaReleased += OnInertiaReleased;
 
             var dispatcher = Application.Current.Dispatcher;
             if (dispatcher.CheckAccess())
@@ -161,14 +174,41 @@ namespace FlowWheel.Core
 
         private void OnKeyboardEvent(object? sender, KeyboardEventArgs e)
         {
+            if (IsRecordingHotkey) return;
+
             bool isKeyDown = (e.Message == NativeMethods.WM_KEYDOWN || e.Message == NativeMethods.WM_SYSKEYDOWN);
             bool isKeyUp = (e.Message == NativeMethods.WM_KEYUP || e.Message == NativeMethods.WM_SYSKEYUP);
+
+            // Auto-repeat: Windows re-sends WM_KEYDOWN ~30 times a second while a key is
+            // held. Only the initial press may act, otherwise holding the trigger key
+            // strobes auto-scroll on and off. Repeats of a press FlowWheel consumed must
+            // stay consumed too; otherwise the foreground app receives a broken stream of
+            // key-downs whose first key-down never arrived.
+            if (isKeyUp)
+            {
+                bool consumedHotkey = e.VkCode == _consumedToggleKey || e.VkCode == _consumedReadingKey;
+                if (e.VkCode == _consumedToggleKey) _consumedToggleKey = 0;
+                if (e.VkCode == _consumedReadingKey) _consumedReadingKey = 0;
+                if (consumedHotkey)
+                {
+                    e.Handled = true;
+                    return;
+                }
+            }
+
+            if (isKeyDown && e.IsRepeat)
+            {
+                if (e.VkCode == _consumedToggleKey || e.VkCode == _consumedReadingKey || e.VkCode == _consumedTriggerKey)
+                    e.Handled = true;
+                return;
+            }
 
             if (isKeyDown)
             {
                 // 单快捷键切换模式：按下切换启动/停止
                 if (IsToggleHotkeyMatch(e.VkCode))
                 {
+                    _consumedToggleKey = e.VkCode;
                     if (_isEnabled)
                     {
                         StopAutoScroll();
@@ -180,7 +220,9 @@ namespace FlowWheel.Core
                         _isEnabled = true;
                         ConfigManager.Current.IsEnabled = true;
                     }
-                    ConfigManager.Save();
+                    // Never do synchronous file I/O inside a low-level hook callback —
+                    // exceeding the hook timeout gets the hook silently removed by Windows.
+                    ConfigManager.DebouncedSave();
                     e.Handled = true;
                     return;
                 }
@@ -188,66 +230,28 @@ namespace FlowWheel.Core
 
             if (!_isEnabled) return;
 
-            if (isKeyDown)
+            if (isKeyDown && ConfigManager.Current.IsReadingModeEnabled && IsReadingModeHotkeyMatch(e.VkCode))
             {
-                if (IsReadingModeHotkeyMatch(e.VkCode))
-                {
-                    if (ConfigManager.Current.IsReadingModeEnabled)
-                    {
-                        NativeMethods.POINT pt;
-                        NativeMethods.GetCursorPos(out pt);
-                        var (isBlocked, _) = _windowManager.CheckProcessState(pt);
-                        if (!isBlocked)
-                        {
-                            if (_engine.CurrentState == ScrollState.ReadingMode)
-                                StopAutoScroll();
-                            else
-                                StartReadingMode(pt);
-                        }
-                    }
-                    e.Handled = true;
-                    return;
-                }
+                // Reserve and swallow the reading hotkey only while the feature is on;
+                // a disabled optional feature must not steal the app's shortcut.
+                _consumedReadingKey = e.VkCode;
+                ToggleReadingModeFromHotkey();
+                e.Handled = true;
+                return;
             }
 
             ParseTriggerKey(ConfigManager.Current.TriggerKey);
 
-            if (_triggerVkCode > 0)
+            if (_triggerVkCode > 0 && e.VkCode == _triggerVkCode)
             {
-                if (e.VkCode == _triggerVkCode && CheckModifiers())
+                bool consumedTriggerUp = isKeyUp && _consumedTriggerKey == e.VkCode;
+                if (isKeyUp && _consumedTriggerKey == e.VkCode) _consumedTriggerKey = 0;
+                // Key-up belongs to the press that started this Hold session; its modifiers
+                // may already have been released, so do not require CheckModifiers here.
+                if (isKeyUp && _holdKeyActive)
                 {
-                    if (isKeyDown)
-                    {
-                        string mode = ConfigManager.Current.TriggerMode;
-
-                        if (_engine.CurrentState == ScrollState.ReadingMode)
-                        {
-                            StopAutoScroll();
-                            e.Handled = true;
-                            return;
-                        }
-
-                        if (mode == "Hold")
-                        {
-                            if (_isActive) StopAutoScroll();
-
-                            NativeMethods.POINT pt;
-                            NativeMethods.GetCursorPos(out pt);
-                            var (isBlocked, _) = _windowManager.CheckProcessState(pt);
-                            if (!isBlocked)
-                            {
-                                _engine.ApplyConfig(ConfigManager.Current);
-                                _isDragging = true;
-                                StartAutoScroll(pt);
-                            }
-                        }
-                        else
-                        {
-                            ToggleAutoScroll();
-                        }
-                        e.Handled = true;
-                    }
-                    else if (isKeyUp && ConfigManager.Current.TriggerMode == "Hold" && _isActive)
+                    _holdKeyActive = false;
+                    if (_isActive)
                     {
                         if (_engine.CurrentState == ScrollState.Dragging)
                         {
@@ -258,11 +262,66 @@ namespace FlowWheel.Core
                         {
                             StopAutoScroll();
                         }
-                        e.Handled = true;
                     }
+                    e.Handled = true;
                     return;
                 }
+                // A Toggle/Hold key-up following a consumed press must not reach the target
+                // as an orphaned release. (A completed Hold release returned above.)
+                if (isKeyUp && consumedTriggerUp)
+                {
+                    e.Handled = true;
+                    return;
+                }
+                if (isKeyDown && CheckModifiers())
+                {
+                    if (!_isActive && _windowManager != null && _engine != null && _engine.CurrentState != ScrollState.ReadingMode)
+                    {
+                        NativeMethods.POINT checkPoint;
+                        NativeMethods.GetCursorPos(out checkPoint);
+                        // In a blacklisted app an idle trigger press must pass through untouched,
+                        // otherwise the game/app never receives the user's trigger key at all.
+                        if (_windowManager.CheckProcessState(checkPoint).isBlocked) return;
+                    }
+
+                    _consumedTriggerKey = e.VkCode;
+                    string mode = ConfigManager.Current.TriggerMode;
+
+                    if (_engine != null && _engine.CurrentState == ScrollState.ReadingMode)
+                    {
+                        StopAutoScroll();
+                        e.Handled = true;
+                        return;
+                    }
+
+                    if (mode == "Hold")
+                    {
+                        if (_isActive) StopAutoScroll();
+
+                        NativeMethods.POINT pt;
+                        NativeMethods.GetCursorPos(out pt);
+                        ExecuteTriggerDown(mode, pt);
+                        _holdKeyActive = mode == "Hold" && _isActive;
+                    }
+                    else
+                    {
+                        ToggleAutoScroll();
+                    }
+                    e.Handled = true;
+                }
             }
+        }
+
+        private void ToggleReadingModeFromHotkey()
+        {
+            NativeMethods.POINT pt;
+            NativeMethods.GetCursorPos(out pt);
+            var (isBlocked, _) = _windowManager.CheckProcessState(pt);
+            if (isBlocked) return;
+            if (_engine.CurrentState == ScrollState.ReadingMode)
+                StopAutoScroll();
+            else
+                StartReadingMode(pt);
         }
 
         private bool IsReadingModeHotkeyMatch(int vkCode)
@@ -290,10 +349,138 @@ namespace FlowWheel.Core
         }
 
         private bool _isDragging = false;
+        // Hold sessions belong to the key/button that began them. Releasing Ctrl or Alt first
+        // must not strand the session because key-up no longer satisfies the modifier check.
+        private bool _holdMouseActive = false;
+        private bool _holdKeyActive = false;
+        // Virtual keys whose original key-down and auto-repeats FlowWheel consumed.
+        // Cleared on the matching key-up so ordinary typing is never affected.
+        private int _consumedToggleKey;
+        private int _consumedReadingKey;
+        private int _consumedTriggerKey;
+        private string _consumedToggleMouse = "";
+        private string _consumedReadingMouse = "";
+        private string _consumedTriggerMouse = "";
+
+        /// <summary>
+        /// Applies scroll parameters for the current target. Uses the per-app profile
+        /// when it defines custom settings, otherwise falls back to the global config.
+        /// </summary>
+        private void ApplyEngineSettings(AppProfile? profile)
+        {
+            var config = ConfigManager.Current;
+            if (profile != null && profile.UseCustomSettings)
+            {
+                _engine.Sensitivity = profile.Sensitivity;
+                _engine.Deadzone = profile.Deadzone;
+                _engine.DeadzoneVertical = profile.Deadzone;
+                _engine.DeadzoneHorizontal = profile.Deadzone;
+                // Per-app values are single-axis numbers, so independent-axis mode has to
+                // be off for them to actually apply.
+                _engine.UseIndependentSensitivity = false;
+                _engine.UseIndependentDeadzone = false;
+            }
+            else
+            {
+                _engine.Sensitivity = config.Sensitivity;
+                _engine.Deadzone = config.Deadzone;
+                _engine.DeadzoneVertical = config.DeadzoneVertical;
+                _engine.DeadzoneHorizontal = config.DeadzoneHorizontal;
+                _engine.UseIndependentSensitivity = config.UseIndependentSensitivity;
+                _engine.UseIndependentDeadzone = config.UseIndependentDeadzone;
+            }
+        }
+
+        private static string GetMouseButtonToken(MouseEventArgs e) => e.Message switch
+        {
+            NativeMethods.WM_MBUTTONDOWN or NativeMethods.WM_MBUTTONUP => "MiddleMouse",
+            NativeMethods.WM_XBUTTONDOWN or NativeMethods.WM_XBUTTONUP when e.MouseData == 1 => "XButton1",
+            NativeMethods.WM_XBUTTONDOWN or NativeMethods.WM_XBUTTONUP when e.MouseData == 2 => "XButton2",
+            _ => ""
+        };
 
         private void OnMouseEvent(object? sender, MouseEventArgs e)
         {
+            if (IsRecordingHotkey) return;
+
+            string mouseButton = GetMouseButtonToken(e);
+            bool mouseDown = e.Message == NativeMethods.WM_MBUTTONDOWN || e.Message == NativeMethods.WM_XBUTTONDOWN;
+            bool mouseUp = e.Message == NativeMethods.WM_MBUTTONUP || e.Message == NativeMethods.WM_XBUTTONUP;
+
+            // Release the up paired with a button-down that FlowWheel consumed as a global
+            // hotkey, even if the feature was toggled off while the button was held.
+            if (mouseUp && mouseButton.Length > 0)
+            {
+                bool consumedHotkey = mouseButton == _consumedToggleMouse || mouseButton == _consumedReadingMouse;
+                if (mouseButton == _consumedToggleMouse) _consumedToggleMouse = "";
+                if (mouseButton == _consumedReadingMouse) _consumedReadingMouse = "";
+                if (consumedHotkey)
+                {
+                    e.Handled = true;
+                    return;
+                }
+            }
+
+            // Pair trigger-button release with the trigger DOWN FlowWheel actually consumed,
+            // regardless of whether the user already released Ctrl/Alt or toggled IsEnabled.
+            // This prevents stuck _consumedTriggerMouse and orphan UP delivery to apps.
+            if (mouseUp && mouseButton.Length > 0 && mouseButton == _consumedTriggerMouse)
+            {
+                string modeOnRelease = ConfigManager.Current.TriggerMode;
+                _consumedTriggerMouse = "";
+                _holdMouseActive = false;
+                if (_delayLock != null)
+                {
+                    lock (_delayLock) _delayActivated = false;
+                }
+                if (_isDragging)
+                {
+                    _isDragging = false;
+                    if (_engine != null && modeOnRelease == "Hold")
+                    {
+                        _engine.ReleaseDrag();
+                        Application.Current?.Dispatcher.InvokeAsync(() => _overlay?.HideAnchor());
+                    }
+                }
+                e.Handled = true;
+                return;
+            }
+
+            // The global toggle hotkey works while auto-scroll is paused, just like its
+            // keyboard counterpart. The settings page captures mouse buttons here too.
+            if (mouseDown && _toggleHotkeyMatcher.IsMouseButtonMatch(e.Message, e.MouseData, ConfigManager.Current.ToggleHotkey))
+            {
+                _consumedToggleMouse = mouseButton;
+                if (_isEnabled)
+                {
+                    StopAutoScroll();
+                    _isEnabled = false;
+                    ConfigManager.Current.IsEnabled = false;
+                }
+                else
+                {
+                    _isEnabled = true;
+                    ConfigManager.Current.IsEnabled = true;
+                }
+                ConfigManager.DebouncedSave();
+                e.Handled = true;
+                return;
+            }
+
             if (!_isEnabled) return;
+
+            // Mouse events run on the hook thread before any keyboard event may have
+            // arrived — parse the trigger key here so mouse-only triggers work at all times.
+            ParseTriggerKey(ConfigManager.Current.TriggerKey);
+
+            if (mouseDown && ConfigManager.Current.IsReadingModeEnabled
+                && _readingHotkeyMatcher.IsMouseButtonMatch(e.Message, e.MouseData, ConfigManager.Current.ReadingModeHotkey))
+            {
+                _consumedReadingMouse = mouseButton;
+                ToggleReadingModeFromHotkey();
+                e.Handled = true;
+                return;
+            }
 
             if (e.Message == NativeMethods.WM_MOUSEWHEEL && _engine.CurrentState == ScrollState.ReadingMode)
             {
@@ -305,6 +492,26 @@ namespace FlowWheel.Core
                 });
                 e.Handled = true;
                 return;
+            }
+
+            // Smooth wheel: intercept plain vertical wheel events while idle and replay
+            // them as an eased animation. Modifier combinations (Ctrl+wheel zoom etc.),
+            // active sessions, and blocked apps always pass through untouched.
+            if (e.Message == NativeMethods.WM_MOUSEWHEEL && ConfigManager.Current.SmoothWheelEnabled)
+            {
+                bool intercept = !_isActive
+                    && !NativeMethods.IsCtrlPressed()
+                    && !NativeMethods.IsShiftPressed()
+                    && !NativeMethods.IsAltPressed()
+                    && !NativeMethods.IsWinPressed()
+                    && !_windowManager.CheckProcessState(e.Point).isBlocked;
+
+                if (intercept)
+                {
+                    e.Handled = true;
+                    _engine.EnqueueSmoothWheel(e.MouseData);
+                    return;
+                }
             }
 
             bool isTriggerDown = false;
@@ -326,16 +533,16 @@ namespace FlowWheel.Core
                     break;
             }
 
+            string mode = ConfigManager.Current.TriggerMode;
+            bool releaseHeldMouse = isTriggerUp && mode == "Hold" && _holdMouseActive;
             if (isTriggerDown || isTriggerUp)
             {
-                if (!CheckModifiers())
+                if (!CheckModifiers() && !releaseHeldMouse)
                 {
                     isTriggerDown = false;
                     isTriggerUp = false;
                 }
             }
-
-            string mode = ConfigManager.Current.TriggerMode;
 
             if (isTriggerDown)
             {
@@ -344,6 +551,7 @@ namespace FlowWheel.Core
 
                 if (_engine.CurrentState == ScrollState.ReadingMode)
                 {
+                    _consumedTriggerMouse = mouseButton;
                     StopAutoScroll();
                     e.Handled = true;
                     return;
@@ -351,13 +559,20 @@ namespace FlowWheel.Core
 
                 if (_isActive)
                 {
-                    ExecuteTriggerDown(mode, e.Point);
+                    _consumedTriggerMouse = mouseButton;
+                    ExecuteTriggerDown(mode, e.Point, fromMouse: true);
                     e.Handled = true;
                     return;
                 }
 
-                // If delay has been activated but _isActive hasn't been set yet (race condition),
-                // suppress this DOWN to prevent it from reaching the app
+                // Blacklisted app and idle session: do not consume the click or start the
+                // delay timer. Otherwise blacklist entries cannot middle-click at all.
+                if (_windowManager != null && _engine != null && _windowManager.CheckProcessState(e.Point).isBlocked)
+                {
+                    return;
+                }
+
+                // If delay has been activated but _isActive hasn't been set yet, suppress DOWN
                 lock (_delayLock)
                 {
                     if (_delayActivated)
@@ -368,7 +583,8 @@ namespace FlowWheel.Core
                 }
 
                 int delay = ConfigManager.Current.MiddleClickDelay;
-                if (ConfigManager.Current.DelayStartEnabled && delay > 0 && _triggerBaseKey == "MiddleMouse" && !_triggerNeedsCtrl && !_triggerNeedsShift && !_triggerNeedsAlt)
+                if (ConfigManager.Current.DelayStartEnabled && delay > 0 && _triggerBaseKey == "MiddleMouse"
+                    && !_triggerNeedsCtrl && !_triggerNeedsShift && !_triggerNeedsAlt && !_triggerNeedsWin)
                 {
                     lock (_delayLock)
                     {
@@ -382,14 +598,18 @@ namespace FlowWheel.Core
                     return;
                 }
 
-                ExecuteTriggerDown(mode, e.Point);
+                ExecuteTriggerDown(mode, e.Point, fromMouse: true);
+                _consumedTriggerMouse = mouseButton;
                 e.Handled = true;
                 return;
             }
 
             if (isTriggerUp)
             {
-                if (_triggerBaseKey == "MiddleMouse" && !_triggerNeedsCtrl && !_triggerNeedsShift && !_triggerNeedsAlt)
+                bool consumedTriggerUp = mouseButton.Length > 0 && _consumedTriggerMouse == mouseButton;
+                if (consumedTriggerUp) _consumedTriggerMouse = "";
+                _holdMouseActive = false;
+                if (_triggerBaseKey == "MiddleMouse" && !_triggerNeedsCtrl && !_triggerNeedsShift && !_triggerNeedsAlt && !_triggerNeedsWin)
                 {
                     lock (_delayLock)
                     {
@@ -424,9 +644,10 @@ namespace FlowWheel.Core
                         }
                     }
 
-                    // Toggle 模式下，DOWN 被吞噬（e.Handled=true），UP 也应吞噬以保持配对
-                    // 避免应用收到不配对的 UP 事件导致异常行为
-                    if (mode == "Toggle")
+                    // Only swallow an UP whose DOWN FlowWheel consumed (handled by the
+                    // _consumedTriggerMouse check above). Swallowing an unconsumed Toggle
+                    // middle-UP leaves the foreground app thinking the middle button is stuck.
+                    if (mode == "Toggle" && consumedTriggerUp)
                     {
                         e.Handled = true;
                         return;
@@ -439,6 +660,14 @@ namespace FlowWheel.Core
                     _engine.ReleaseDrag();
 
                     Application.Current.Dispatcher.InvokeAsync(() => _overlay?.HideAnchor());
+                    e.Handled = true;
+                    return;
+                }
+
+                // XButton Toggle or a blocked Hold press had its down consumed; do not
+                // deliver the matching up as an orphan to the foreground app.
+                if (consumedTriggerUp)
+                {
                     e.Handled = true;
                     return;
                 }
@@ -468,7 +697,7 @@ namespace FlowWheel.Core
             }
         }
 
-        private void ExecuteTriggerDown(string mode, NativeMethods.POINT point)
+        private void ExecuteTriggerDown(string mode, NativeMethods.POINT point, bool fromMouse = false)
         {
             if (mode == "Hold")
             {
@@ -480,13 +709,14 @@ namespace FlowWheel.Core
                     CancelPendingMiddleClick();
                 }
 
-                var (isBlocked, _) = _windowManager.CheckProcessState(point);
+                _holdMouseActive = false;
+                _holdKeyActive = false;
+                var (isBlocked, profile) = _windowManager.CheckProcessState(point);
                 if (!isBlocked)
                 {
-                    _engine.Sensitivity = ConfigManager.Current.Sensitivity;
-                    _engine.Deadzone = ConfigManager.Current.Deadzone;
-
+                    ApplyEngineSettings(profile);
                     _isDragging = true;
+                    _holdMouseActive = fromMouse;
                     StartAutoScroll(point);
                 }
             }
@@ -506,11 +736,10 @@ namespace FlowWheel.Core
                         _isActive = false;
                         CancelPendingMiddleClick();
 
-                        var (isBlocked2, _) = _windowManager.CheckProcessState(point);
+                        var (isBlocked2, profile2) = _windowManager.CheckProcessState(point);
                         if (!isBlocked2)
                         {
-                            _engine.Sensitivity = ConfigManager.Current.Sensitivity;
-                            _engine.Deadzone = ConfigManager.Current.Deadzone;
+                            ApplyEngineSettings(profile2);
                             StartAutoScroll(point);
                         }
                         return;
@@ -518,12 +747,10 @@ namespace FlowWheel.Core
                 }
                 else
                 {
-                    var (isBlocked, _) = _windowManager.CheckProcessState(point);
+                    var (isBlocked, profile) = _windowManager.CheckProcessState(point);
                     if (!isBlocked)
                     {
-                        _engine.Sensitivity = ConfigManager.Current.Sensitivity;
-                        _engine.Deadzone = ConfigManager.Current.Deadzone;
-
+                        ApplyEngineSettings(profile);
                         StartAutoScroll(point);
                     }
                 }
@@ -549,34 +776,51 @@ namespace FlowWheel.Core
 
         private void OnMiddleClickDelayElapsed(object? state)
         {
-            lock (_delayLock)
+            // Marshaling synchronously onto the UI thread (which also owns the mouse hook
+            // callback) makes timer expiry and physical button-up mutually ordered: either
+            // physical UP wins (and the dispatched body sees !_middleClickPending and exits),
+            // or trigger activation completes fully before physical UP can be processed.
+            void FireOnUiThread()
             {
-                if (!_middleClickPending) return;
-                _middleClickPending = false;
-                _delayActivated = true;
+                NativeMethods.POINT clickPoint;
+                lock (_delayLock)
+                {
+                    if (!_middleClickPending) return;
+                    _middleClickPending = false;
+                    _delayActivated = true;
+                    clickPoint = _pendingClickPoint;
+                }
+
+                string mode = ConfigManager.Current.TriggerMode;
+                SendSyntheticMiddleUp(clickPoint);
+                ExecuteTriggerDown(mode, clickPoint, fromMouse: true);
             }
 
-            string mode = ConfigManager.Current.TriggerMode;
-            // Send synthetic UP for both Hold and Toggle modes
-            // to terminate the original app's auto-scroll/pan behavior
-            // that was triggered by the real MBUTTONDOWN that passed through during delay
-            SendSyntheticMiddleUp(_pendingClickPoint);
-
-            Application.Current.Dispatcher.InvokeAsync(() =>
+            try
             {
-                ExecuteTriggerDown(mode, _pendingClickPoint);
-            });
+                var dispatcher = Application.Current?.Dispatcher;
+                if (dispatcher != null && !dispatcher.CheckAccess())
+                    dispatcher.Invoke(FireOnUiThread);
+                else
+                    FireOnUiThread();
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"Delayed trigger dispatch failed: {ex.Message}");
+            }
         }
 
         private void SendSyntheticMiddleUp(NativeMethods.POINT pt)
         {
+            // dx/dy must stay 0: without MOUSEEVENTF_ABSOLUTE they are relative motion
+            // and would physically move the cursor by (pt.x, pt.y) pixels.
             var input = new NativeMethods.INPUT
             {
                 type = NativeMethods.INPUT_MOUSE,
                 mi = new NativeMethods.MOUSEINPUT
                 {
-                    dx = pt.x,
-                    dy = pt.y,
+                    dx = 0,
+                    dy = 0,
                     mouseData = 0,
                     dwFlags = NativeMethods.MOUSEEVENTF_MIDDLEUP,
                     time = 0,
@@ -588,13 +832,40 @@ namespace FlowWheel.Core
 
         private NativeMethods.POINT _currentOrigin;
 
+        /// <summary>
+        /// Raised when scrolling was requested on a window FlowWheel cannot control because
+        /// it belongs to an elevated process (UIPI). Lets the tray offer an elevated restart
+        /// instead of failing silently.
+        /// </summary>
+        public event EventHandler? ElevatedTargetDetected;
 
+        private long _lastElevationWarnTicks;
+        private const long ElevationWarnCooldownTicks = 30 * TimeSpan.TicksPerSecond;
+
+        private void WarnIfTargetIsElevated(NativeMethods.POINT pt)
+        {
+            // Elevated FlowWheel can control everything — no check needed at all.
+            if (PrivilegeHelper.IsRunningAsAdmin()) return;
+
+            long now = DateTime.UtcNow.Ticks;
+            if (now - _lastElevationWarnTicks < ElevationWarnCooldownTicks) return;
+
+            uint pid = _windowManager.GetPidAt(pt);
+            if (pid == 0) return;
+
+            if (PrivilegeHelper.IsProcessElevated(pid))
+            {
+                _lastElevationWarnTicks = now;
+                ElevatedTargetDetected?.Invoke(this, EventArgs.Empty);
+            }
+        }
 
         private void StartReadingMode(NativeMethods.POINT origin)
         {
             CancelPendingMiddleClick();
             _isActive = true;
             _currentOrigin = origin;
+            WarnIfTargetIsElevated(origin);
 
             Application.Current.Dispatcher.InvokeAsync(() =>
             {
@@ -605,16 +876,7 @@ namespace FlowWheel.Core
                 _overlay.Width = SystemParameters.VirtualScreenWidth;
                 _overlay.Height = SystemParameters.VirtualScreenHeight;
 
-                var source = System.Windows.PresentationSource.FromVisual(_overlay);
-                double dpiX = 1.0, dpiY = 1.0;
-                if (source != null && source.CompositionTarget != null)
-                {
-                    dpiX = source.CompositionTarget.TransformToDevice.M11;
-                    dpiY = source.CompositionTarget.TransformToDevice.M22;
-                }
-
-                double logicalX = origin.x / dpiX - SystemParameters.VirtualScreenLeft;
-                double logicalY = origin.y / dpiY - SystemParameters.VirtualScreenTop;
+                GetOverlayLocalOrigin(_overlay, origin, out double logicalX, out double logicalY);
 
                 _overlay.ShowAnchor(logicalX, logicalY);
                 _overlay.SetReadingMode(true);
@@ -627,6 +889,8 @@ namespace FlowWheel.Core
         {
             _isActive = true;
             _currentOrigin = origin;
+            _lastDirection = default;
+            WarnIfTargetIsElevated(origin);
 
             Application.Current.Dispatcher.InvokeAsync(() =>
             {
@@ -637,16 +901,7 @@ namespace FlowWheel.Core
                 _overlay.Width = SystemParameters.VirtualScreenWidth;
                 _overlay.Height = SystemParameters.VirtualScreenHeight;
 
-                var source = System.Windows.PresentationSource.FromVisual(_overlay);
-                double dpiX = 1.0, dpiY = 1.0;
-                if (source != null && source.CompositionTarget != null)
-                {
-                    dpiX = source.CompositionTarget.TransformToDevice.M11;
-                    dpiY = source.CompositionTarget.TransformToDevice.M22;
-                }
-
-                double logicalX = origin.x / dpiX - SystemParameters.VirtualScreenLeft;
-                double logicalY = origin.y / dpiY - SystemParameters.VirtualScreenTop;
+                GetOverlayLocalOrigin(_overlay, origin, out double logicalX, out double logicalY);
 
                 _overlay.ShowAnchor(logicalX, logicalY);
             });
@@ -659,6 +914,8 @@ namespace FlowWheel.Core
             {
                 _pendingRelease = false;
                 _isDragging = false;
+                _holdMouseActive = false;
+                _holdKeyActive = false;
                 _engine.ReleaseDrag();
                 Application.Current.Dispatcher.InvokeAsync(() => _overlay?.HideAnchor());
             }
@@ -668,32 +925,54 @@ namespace FlowWheel.Core
         {
             if (_engine.CurrentState == ScrollState.ReadingMode) return;
 
-            long currentTick = DateTime.Now.Ticks;
-            if (currentTick - _lastUiUpdateTick < UiUpdateInterval) return;
-            _lastUiUpdateTick = currentTick;
+            int dx = current.x - _currentOrigin.x;
+            int dy = current.y - _currentOrigin.y;
+            var raw = DirectionVector.FromPointer(dx, dy);
+            bool pulled = raw.Magnitude > _engine.Deadzone;
+            var direction = pulled ? raw : default;
+            _lastDirection = direction;
 
-            Application.Current.Dispatcher.InvokeAsync(() =>
+            var dispatcher = Application.Current?.Dispatcher;
+            if (dispatcher == null) return;
+
+            lock (_visualSync)
             {
-                int dy = current.y - _currentOrigin.y;
-                int dx = current.x - _currentOrigin.x;
-                int deadzone = _engine.Deadzone;
+                _pendingVisualDirection = direction;
+                _pendingVisualDistance = raw.Magnitude;
+            }
+            if (Interlocked.CompareExchange(ref _visualDispatchPending, 1, 0) != 0) return;
 
-                bool up = dy < -deadzone;
-                bool down = dy > deadzone;
-                bool left = dx < -deadzone;
-                bool right = dx > deadzone;
-
-                _overlay?.UpdateDirection(up, down, left, right);
-
-                double distance = Math.Sqrt(dx * dx + dy * dy);
-                _overlay?.UpdateDistance(distance);
+            dispatcher.InvokeAsync(() =>
+            {
+                DirectionVector latestDir;
+                double latestDist;
+                lock (_visualSync)
+                {
+                    latestDir = _pendingVisualDirection;
+                    latestDist = _pendingVisualDistance;
+                }
+                Volatile.Write(ref _visualDispatchPending, 0);
+                _overlay?.UpdateDirection(latestDir);
+                _overlay?.UpdateDistance(latestDist);
             }, System.Windows.Threading.DispatcherPriority.Render);
+        }
+
+        private static void GetOverlayLocalOrigin(OverlayWindow overlay, NativeMethods.POINT physicalOrigin, out double localX, out double localY)
+        {
+            // TransformFromDevice converts physical screen pixels to WPF device-independent
+            // coordinates even on mixed-DPI or negative-coordinate multi-monitor layouts.
+            System.Windows.Media.Matrix toDip = System.Windows.PresentationSource.FromVisual(overlay)?.CompositionTarget?.TransformFromDevice ?? System.Windows.Media.Matrix.Identity;
+            var dipPoint = toDip.Transform(new System.Windows.Point(physicalOrigin.x, physicalOrigin.y));
+            localX = dipPoint.X - overlay.Left;
+            localY = dipPoint.Y - overlay.Top;
         }
 
         private void StopAutoScroll()
         {
             CancelPendingMiddleClick();
             _isActive = false;
+            _holdMouseActive = false;
+            _holdKeyActive = false;
             _engine.Stop();
 
             Application.Current.Dispatcher.InvokeAsync(() =>
@@ -701,6 +980,12 @@ namespace FlowWheel.Core
                 _overlay?.SetReadingMode(false);
                 _overlay?.HideAnchor();
             });
+        }
+
+        private void OnInertiaReleased(object? sender, EventArgs e)
+        {
+            var direction = _lastDirection;
+            Application.Current.Dispatcher.InvokeAsync(() => _overlay?.PlayReleaseRipple(direction));
         }
 
         private void OnEngineStopped(object? sender, EventArgs e)
@@ -726,6 +1011,7 @@ namespace FlowWheel.Core
             _engine.Stop();
             _hook.MouseEvent -= OnMouseEvent;
             _engine.Stopped -= OnEngineStopped;
+            _engine.InertiaReleased -= OnInertiaReleased;
             if (_keyboardHook != null)
             {
                 _keyboardHook.KeyboardEvent -= OnKeyboardEvent;

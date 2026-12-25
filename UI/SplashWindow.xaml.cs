@@ -1,13 +1,16 @@
 using System.Reflection;
 using System.Windows;
 using System.Windows.Media.Animation;
+using System.Windows.Media;
 
 namespace FlowWheel.UI
 {
     public partial class SplashWindow : Window
     {
-        private int _progressSteps = 0;
-        private const int TotalSteps = 5;
+        // 1 initial step (25%) + 3 SetStatus calls from App.OnStartup = 100%.
+        private int _progressSteps = 1;
+        private const int TotalSteps = 4;
+        private const double ProgressBarWidth = 244;
 
         public SplashWindow()
         {
@@ -19,7 +22,6 @@ namespace FlowWheel.UI
                 VersionText.Text = $"v{version.Major}.{version.Minor}.{version.Build}";
             }
 
-            // Start progress animation
             AnimateProgress();
         }
 
@@ -33,15 +35,19 @@ namespace FlowWheel.UI
         private void AnimateProgress()
         {
             if (ProgressFill == null) return;
-            
-            double targetWidth = (_progressSteps / (double)TotalSteps) * 200;
+
+            double ratio = System.Math.Min(1.0, _progressSteps / (double)TotalSteps);
+            var scale = ProgressFill.RenderTransform as ScaleTransform ?? new ScaleTransform(0, 1);
+            ProgressFill.RenderTransform = scale;
+            ProgressFill.Width = ProgressBarWidth;
             var anim = new DoubleAnimation
             {
-                To = targetWidth,
+                To = ratio,
                 Duration = System.TimeSpan.FromMilliseconds(300),
                 EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut }
             };
-            ProgressFill.BeginAnimation(FrameworkElement.WidthProperty, anim);
+            // Scaling keeps progress entirely on the render thread instead of relaying out a Border every frame.
+            scale.BeginAnimation(ScaleTransform.ScaleXProperty, anim);
         }
     }
 }

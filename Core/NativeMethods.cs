@@ -85,6 +85,31 @@ namespace FlowWheel.Core
         [DllImport("kernel32.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
         public static extern bool CloseHandle(IntPtr hObject);
+
+        // UIPI: a standard-integrity process can neither observe input for, nor inject
+        // input into, a higher-integrity window — so that case must be detected up front.
+        public const uint TOKEN_QUERY = 0x0008;
+        public const int TokenElevation = 20; // TOKEN_INFORMATION_CLASS
+
+        [StructLayout(LayoutKind.Sequential)]
+        public struct TOKEN_ELEVATION
+        {
+            public int TokenIsElevated;
+        }
+
+        [DllImport("advapi32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        public static extern bool OpenProcessToken(IntPtr processHandle, uint desiredAccess, out IntPtr tokenHandle);
+
+        [DllImport("advapi32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        public static extern bool GetTokenInformation(
+            IntPtr tokenHandle,
+            int tokenInformationClass,
+            IntPtr tokenInformation,
+            int tokenInformationLength,
+            out int returnLength);
+
         public const int MOUSEEVENTF_WHEEL = 0x0800;
         public const int MOUSEEVENTF_HWHEEL = 0x1000;
         public const int MOUSEEVENTF_ABSOLUTE = 0x8000;
@@ -183,6 +208,28 @@ namespace FlowWheel.Core
         public static extern bool GetCursorPos(out POINT lpPoint);
 
         [DllImport("user32.dll")]
+        public static extern short GetAsyncKeyState(int vKey);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        public static extern bool DestroyIcon(IntPtr hIcon);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        public static extern bool GetLastInputInfo(ref LASTINPUTINFO plii);
+
+        [StructLayout(LayoutKind.Sequential)]
+        public struct LASTINPUTINFO
+        {
+            public uint cbSize;
+            public uint dwTime;
+        }
+
+        [DllImport("winmm.dll")]
+        public static extern uint timeBeginPeriod(uint uPeriod);
+
+        [DllImport("winmm.dll")]
+        public static extern uint timeEndPeriod(uint uPeriod);
+
+        [DllImport("user32.dll")]
         public static extern IntPtr WindowFromPoint(POINT Point);
 
         [DllImport("user32.dll", SetLastError = true)]
@@ -191,9 +238,13 @@ namespace FlowWheel.Core
         [DllImport("user32.dll")]
         public static extern short GetKeyState(int nVirtKey);
 
+        /// <summary>
+        /// Global physical key state. GetKeyState is per-thread queue state and is stale on
+        /// the low-level hook thread, so modifier checks must use GetAsyncKeyState instead.
+        /// </summary>
         public static bool IsKeyDown(int vkCode)
         {
-            return (GetKeyState(vkCode) & 0x8000) != 0;
+            return (GetAsyncKeyState(vkCode) & 0x8000) != 0;
         }
 
         [DllImport("user32.dll")]
@@ -254,6 +305,7 @@ namespace FlowWheel.Core
         public static bool IsCtrlPressed() => IsKeyDown(VK_CONTROL) || IsKeyDown(VK_LCONTROL) || IsKeyDown(VK_RCONTROL);
         public static bool IsShiftPressed() => IsKeyDown(VK_SHIFT) || IsKeyDown(VK_LSHIFT) || IsKeyDown(VK_RSHIFT);
         public static bool IsAltPressed() => IsKeyDown(VK_MENU) || IsKeyDown(VK_LMENU) || IsKeyDown(VK_RMENU);
+        public static bool IsWinPressed() => IsKeyDown(0x5B) || IsKeyDown(0x5C);
 
     }
 }

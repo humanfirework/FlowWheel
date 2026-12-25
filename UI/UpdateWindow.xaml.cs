@@ -8,7 +8,7 @@ using Microsoft.Web.WebView2.Core;
 
 namespace FlowWheel.UI
 {
-    public partial class UpdateWindow : Window
+    public partial class UpdateWindow : Wpf.Ui.Controls.FluentWindow
     {
         private readonly UpdateManager.UpdateCheckResult _result;
 
@@ -27,8 +27,11 @@ namespace FlowWheel.UI
 
         private async void OnLoaded(object sender, RoutedEventArgs e)
         {
+            ThemeManager.SetWindowFrameTheme(this, ConfigManager.Current.IsDarkMode);
+
+            string currentLabel = FindResource("UpdateCurrentLabel") as string ?? "Current:";
             VersionInfoText.Text =
-                $"{_result.LatestTag}  ·  Current: v{_result.CurrentVersion.Major}.{_result.CurrentVersion.Minor}.{_result.CurrentVersion.Build}";
+                $"{_result.LatestTag}  ·  {currentLabel} v{_result.CurrentVersion.Major}.{_result.CurrentVersion.Minor}.{_result.CurrentVersion.Build}";
 
             if (!string.IsNullOrWhiteSpace(_result.ReleaseNotes))
             {
@@ -36,7 +39,7 @@ namespace FlowWheel.UI
             }
             else
             {
-                ShowFallback("No release notes.");
+                ShowFallback(FindResource("UpdateNoNotes") as string ?? "No release notes.");
             }
         }
 
@@ -46,6 +49,16 @@ namespace FlowWheel.UI
             {
                 NotesBrowser.DefaultBackgroundColor = System.Drawing.Color.Transparent;
                 await NotesBrowser.EnsureCoreWebView2Async();
+
+                // Release notes come from the network: treat them as untrusted data.
+                // No scripts, no dialogs, no devtools, no web messages.
+                var settings = NotesBrowser.CoreWebView2.Settings;
+                settings.IsScriptEnabled = false;
+                settings.IsWebMessageEnabled = false;
+                settings.AreDefaultScriptDialogsEnabled = false;
+                settings.AreDevToolsEnabled = false;
+                settings.AreDefaultContextMenusEnabled = false;
+                settings.IsStatusBarEnabled = false;
 
                 NotesBrowser.CoreWebView2.NavigationStarting += OnNavigationStarting;
                 NotesBrowser.CoreWebView2.NewWindowRequested += OnNewWindowRequested;
@@ -70,7 +83,10 @@ namespace FlowWheel.UI
 
         private string BuildHtml(string markdown)
         {
+            // Disable raw HTML so a compromised / malformed release body can never inject
+            // markup or script into the notes browser.
             var pipeline = new MarkdownPipelineBuilder()
+                .DisableHtml()
                 .UseAdvancedExtensions()
                 .UsePipeTables()
                 .Build();
@@ -78,12 +94,12 @@ namespace FlowWheel.UI
             string body = Markdown.ToHtml(markdown, pipeline);
             bool isDark = ConfigManager.Current.IsDarkMode;
 
-            string bg = isDark ? "#1E1E2E" : "#FFFFFF";
-            string fg = isDark ? "#FFFFFF" : "#1A1A2E";
-            string secondary = isDark ? "#B0B0C0" : "#666680";
-            string accent = isDark ? "#4DA6FF" : "#007ACC";
-            string codeBg = isDark ? "#252535" : "#F8F8FA";
-            string border = isDark ? "#3A3A4A" : "#E0E0E8";
+            string bg = isDark ? "#191C23" : "#FFFFFF";
+            string fg = isDark ? "#F2F4F8" : "#101828";
+            string secondary = isDark ? "#9AA3B4" : "#5B6575";
+            string accent = isDark ? "#5B9DFF" : "#2563EB";
+            string codeBg = isDark ? "#14171E" : "#F3F5F8";
+            string border = isDark ? "#2A2F3A" : "#E2E7EE";
 
             return $@"<!DOCTYPE html>
 <html>
@@ -140,15 +156,8 @@ th {{ background: {codeBg}; font-weight: 600; }}
 
         private static void OpenExternal(string url)
         {
-            try
-            {
-                Process.Start(new ProcessStartInfo
-                {
-                    FileName = url,
-                    UseShellExecute = true
-                });
-            }
-            catch { }
+            // Only http/https links are allowed; anything else is silently ignored.
+            UrlHelper.OpenExternal(url, httpsOnly: false);
         }
 
         private void UpdateButton_Click(object sender, RoutedEventArgs e)

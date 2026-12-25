@@ -13,12 +13,15 @@ namespace FlowWheel.Core
         }
 
         private readonly List<TargetWindow> _targets = new List<TargetWindow>();
+        // Guards _targets: UpdateTargets runs on the hook thread while Scroll runs on the
+        // engine loop thread, so the list is built off to the side and swapped in as a whole.
+        private readonly object _targetsLock = new object();
         private const uint WM_MOUSEHWHEEL = 0x020E;
         private const int ProbeDistance = 100;
 
         public void UpdateTargets(NativeMethods.POINT mousePos)
         {
-            _targets.Clear();
+            var discovered = new List<TargetWindow>();
 
             IntPtr currentMonitor = NativeMethods.MonitorFromPoint(mousePos, NativeMethods.MONITOR_DEFAULTTONEAREST);
             IntPtr currentWindow = NativeMethods.WindowFromPoint(mousePos);
@@ -35,7 +38,7 @@ namespace FlowWheel.Core
 
                         NativeMethods.POINT centerPt = new NativeMethods.POINT { x = centerX, y = centerY };
                         IntPtr hWnd = NativeMethods.WindowFromPoint(centerPt);
-                        TryAddTarget(hWnd, centerPt, currentRoot);
+                        TryAddTarget(discovered, hWnd, centerPt, currentRoot);
                     }
                     return true;
                 }, IntPtr.Zero);
@@ -49,24 +52,30 @@ namespace FlowWheel.Core
                 int centerY = winRect.Top + winHeight / 2;
 
                 // Scan Left
-                TryAddSideTarget(winRect.Left - ProbeDistance, centerY, currentRoot);
+                TryAddSideTarget(discovered, winRect.Left - ProbeDistance, centerY, currentRoot);
                 // Scan Right
-                TryAddSideTarget(winRect.Right + ProbeDistance, centerY, currentRoot);
+                TryAddSideTarget(discovered, winRect.Right + ProbeDistance, centerY, currentRoot);
                 // Scan Top
-                TryAddSideTarget(centerX, winRect.Top - ProbeDistance, currentRoot);
+                TryAddSideTarget(discovered, centerX, winRect.Top - ProbeDistance, currentRoot);
                 // Scan Bottom
-                TryAddSideTarget(centerX, winRect.Bottom + ProbeDistance, currentRoot);
+                TryAddSideTarget(discovered, centerX, winRect.Bottom + ProbeDistance, currentRoot);
+            }
+
+            lock (_targetsLock)
+            {
+                _targets.Clear();
+                _targets.AddRange(discovered);
             }
         }
 
-        private void TryAddSideTarget(int probeX, int probeY, IntPtr currentRoot)
+        private void TryAddSideTarget(List<TargetWindow> list, int probeX, int probeY, IntPtr currentRoot)
         {
             NativeMethods.POINT probe = new NativeMethods.POINT { x = probeX, y = probeY };
             IntPtr hWnd = NativeMethods.WindowFromPoint(probe);
-            TryAddTarget(hWnd, probe, currentRoot);
+            TryAddTarget(list, hWnd, probe, currentRoot);
         }
 
-        private void TryAddTarget(IntPtr hWnd, NativeMethods.POINT center, IntPtr currentRoot)
+        private void TryAddTarget(List<TargetWindow> list, IntPtr hWnd, NativeMethods.POINT center, IntPtr currentRoot)
         {
             IntPtr root = GetRootWindow(hWnd);
             if (root == IntPtr.Zero) return;
@@ -74,12 +83,12 @@ namespace FlowWheel.Core
             if (!NativeMethods.IsWindowVisible(root)) return;
             if (IsShellWindow(root)) return;
 
-            foreach (var existing in _targets)
+            foreach (var existing in list)
             {
                 if (existing.Handle == root) return;
             }
 
-            _targets.Add(new TargetWindow { Handle = root, Center = center });
+            list.Add(new TargetWindow { Handle = root, Center = center });
         }
 
         private static IntPtr GetRootWindow(IntPtr hWnd)
@@ -105,14 +114,23 @@ namespace FlowWheel.Core
 
         public void Scroll(int delta, bool isHorizontal)
         {
-            if (_targets.Count == 0) return;
+            TargetWindow[] snapshot;
+            lock (_targetsLock)
+            {
+                if (_targets.Count == 0) return;
+                snapshot = _targets.ToArray();
+            }
 
             uint msg = isHorizontal ? WM_MOUSEHWHEEL : NativeMethods.WM_MOUSEWHEEL;
-            // High-order word is the signed wheel delta
-            IntPtr wParam = (IntPtr)(((short)delta) << 16);
+            // High-order word is the signed 16-bit wheel delta; clamp so high boost speeds
+            // can never overflow and flip the scroll direction.
+            int clampedDelta = Math.Clamp(delta, short.MinValue, short.MaxValue);
+            IntPtr wParam = (IntPtr)(((short)clampedDelta) << 16);
 
-            foreach (var target in _targets)
+            foreach (var target in snapshot)
             {
+                if (!NativeMethods.IsWindow(target.Handle)) continue;
+
                 // lParam coordinates are 16-bit signed screen coordinates
                 int x = (short)target.Center.x;
                 int y = (short)target.Center.y;
