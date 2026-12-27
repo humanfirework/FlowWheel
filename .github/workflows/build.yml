@@ -3,7 +3,7 @@ name: Build FlowWheel
 on:
   push:
     tags:
-      - 'v*' # Trigger on version tags (v1.8.2, v2.0.0, etc.)
+      - 'v*' # Trigger on version tags (v1.8.3, v2.0.0, etc.)
   pull_request:
     branches: [ "main", "master" ]
   workflow_dispatch: # Allows manual trigger (builds an artifact; no release)

@@ -262,8 +262,8 @@ internal static class Program
             Expect(ok == expected, $"unexpected parse result for '{tag}'");
             return ok ? (Version)args[1]! : new Version(0, 0);
         }
-        var stable = Parse("v1.8.2", true);
-        Expect(stable.Major == 1 && stable.Minor == 8 && stable.Build == 2, "stable version parsed incorrectly");
+        var stable = Parse("v1.8.3", true);
+        Expect(stable.Major == 1 && stable.Minor == 8 && stable.Build == 3, "stable version parsed incorrectly");
         var pre = Parse("V1.9.0-beta.2", true);
         Expect(pre.Major == 1 && pre.Minor == 9 && pre.Build == 0, "prerelease suffix was not stripped");
         Expect(Parse("not-a-version", false) == new Version(0, 0), "invalid tag accepted");

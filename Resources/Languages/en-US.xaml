@@ -242,6 +242,7 @@
     <s:String x:Key="UpdateNoNotes">No release notes.</s:String>
     <s:String x:Key="ErrorTitle">Error</s:String>
     <s:String x:Key="SplashTagline">Global auto-scroll utility</s:String>
+    <s:String x:Key="SplashHint">Middle-drag to scroll · release to glide</s:String>
     <s:String x:Key="SplashInitializing">Initializing</s:String>
     <s:String x:Key="SplashLoadingConfig">Loading configuration...</s:String>
     <s:String x:Key="SplashApplyingSettings">Applying settings...</s:String>

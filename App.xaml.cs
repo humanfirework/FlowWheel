@@ -261,7 +261,7 @@ namespace FlowWheel
                 StartHookWatchdog();
                 StartSystemThemeWatch();
 
-                splash.Close();
+                await splash.CloseSmoothlyAsync();
                 if (_showSettingsPending) ShowSettings();
             }
             catch (Exception ex)

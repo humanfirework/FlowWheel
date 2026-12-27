@@ -242,6 +242,7 @@
     <s:String x:Key="UpdateNoNotes">暂无更新说明。</s:String>
     <s:String x:Key="ErrorTitle">错误</s:String>
     <s:String x:Key="SplashTagline">全局自动滚屏工具</s:String>
+    <s:String x:Key="SplashHint">中键拖拽滚动 · 松手惯性滑行</s:String>
     <s:String x:Key="SplashInitializing">正在初始化</s:String>
     <s:String x:Key="SplashLoadingConfig">正在加载配置…</s:String>
     <s:String x:Key="SplashApplyingSettings">正在应用设置…</s:String>

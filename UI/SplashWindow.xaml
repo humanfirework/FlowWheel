@@ -2,47 +2,167 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:controls="clr-namespace:FlowWheel.UI.Controls"
-        Title="FlowWheel" Width="328" Height="192"
+        Title="FlowWheel" Width="480" Height="300"
         WindowStartupLocation="CenterScreen"
         WindowStyle="None" ResizeMode="NoResize"
         AllowsTransparency="True" Background="Transparent"
         Topmost="True" ShowInTaskbar="False"
         FontFamily="{StaticResource AppFontFamily}"
-        UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
+        UseLayoutRounding="True" SnapsToDevicePixels="True"
+        TextOptions.TextFormattingMode="Display">
 
-    <Border x:Name="RootBorder" Margin="16" CornerRadius="12"
+    <Window.Resources>
+        <!-- Brand blue -> teal, same endpoints as Core/BrandIconArt.cs. Kept local so the
+             splash always matches the app icon in both light and dark themes. -->
+        <LinearGradientBrush x:Key="SplashBrandGradient" StartPoint="0,0" EndPoint="1,0">
+            <GradientStop Color="#0A4BBC" Offset="0"/>
+            <GradientStop Color="#0875D6" Offset="0.52"/>
+            <GradientStop Color="#10B4C2" Offset="1"/>
+        </LinearGradientBrush>
+        <LinearGradientBrush x:Key="SplashProgressGradient" StartPoint="0,0" EndPoint="1,0">
+            <GradientStop Color="#0B74D8" Offset="0"/>
+            <GradientStop Color="#10A9C9" Offset="0.55"/>
+            <GradientStop Color="#5BDCC9" Offset="1"/>
+        </LinearGradientBrush>
+    </Window.Resources>
+
+    <!-- 22px transparent breathing room keeps the soft shadow from being clipped. -->
+    <Border x:Name="RootBorder" Margin="22" CornerRadius="18"
             Background="{DynamicResource Brush.Card.Background}"
-            BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1">
-        <Grid Margin="24,20,24,18">
+            BorderBrush="{DynamicResource Brush.Card.Border}" BorderThickness="1"
+            SnapsToDevicePixels="True">
+        <Border.Effect>
+            <DropShadowEffect BlurRadius="24" ShadowDepth="6" Direction="270" Opacity="0.22" Color="#03111F"/>
+        </Border.Effect>
+
+        <Grid x:Name="RootGrid" Opacity="0" RenderTransformOrigin="0.5,0.5">
+            <Grid.RenderTransform>
+                <TransformGroup>
+                    <ScaleTransform x:Name="IntroScale" ScaleX="0.965" ScaleY="0.965"/>
+                    <TranslateTransform x:Name="IntroShift" Y="8"/>
+                </TransformGroup>
+            </Grid.RenderTransform>
+
             <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="*"/>
                 <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
 
-            <StackPanel Grid.Row="0" Orientation="Horizontal">
-                <controls:FlowWheelMark Width="52" Height="52" VerticalAlignment="Center"/>
-                <StackPanel Margin="14,0,0,0" VerticalAlignment="Center">
-                    <TextBlock Text="FlowWheel" FontFamily="{StaticResource DisplayFontFamily}" FontSize="26" FontWeight="SemiBold"
+            <!-- Header: brand mark + name + concrete tagline -->
+            <Grid Grid.Row="0" Margin="30,28,30,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+
+                <controls:FlowWheelMark Grid.Column="0" Width="72" Height="72"
+                                        HorizontalAlignment="Left" VerticalAlignment="Center"
+                                        RenderTransformOrigin="0.5,0.5">
+                    <controls:FlowWheelMark.RenderTransform>
+                        <TranslateTransform x:Name="MarkFloat" Y="0"/>
+                    </controls:FlowWheelMark.RenderTransform>
+                    <controls:FlowWheelMark.Effect>
+                        <DropShadowEffect BlurRadius="14" ShadowDepth="3" Direction="270" Opacity="0.18" Color="#052A55"/>
+                    </controls:FlowWheelMark.Effect>
+                </controls:FlowWheelMark>
+
+                <StackPanel Grid.Column="1" Margin="18,0,0,0" VerticalAlignment="Center">
+                    <TextBlock Text="FlowWheel" FontFamily="{StaticResource DisplayFontFamily}"
+                               FontSize="30" FontWeight="SemiBold"
                                Foreground="{DynamicResource Brush.Text.Primary}"/>
-                    <TextBlock Text="{DynamicResource SplashTagline}" TextWrapping="Wrap" FontSize="12.5"
-                               Foreground="{DynamicResource Brush.Text.Secondary}" Margin="0,2,0,0"/>
+                    <StackPanel Orientation="Horizontal" Margin="1,6,0,0">
+                        <Border Width="22" Height="3" CornerRadius="1.5" VerticalAlignment="Center"
+                                Background="{StaticResource SplashBrandGradient}" Margin="0,0,9,0"/>
+                        <TextBlock Text="{DynamicResource SplashTagline}" FontSize="13"
+                                   Foreground="{DynamicResource Brush.Text.Secondary}"
+                                   TextTrimming="CharacterEllipsis"/>
+                    </StackPanel>
                 </StackPanel>
-            </StackPanel>
+            </Grid>
 
-            <StackPanel Grid.Row="1" VerticalAlignment="Center" Margin="0,16,0,0">
-                <Grid Height="6">
-                    <Border Background="{DynamicResource Brush.Slider.Track}" CornerRadius="3"/>
-                    <Border x:Name="ProgressFill" Background="{DynamicResource Brush.Accent}"
-                            CornerRadius="3" HorizontalAlignment="Left" Width="0"/>
-                </Grid>
-                <TextBlock x:Name="StatusText" Text="{DynamicResource SplashInitializing}"
-                           FontSize="12.5" Foreground="{DynamicResource Brush.Text.Secondary}" Margin="0,10,0,0"
-                               TextTrimming="CharacterEllipsis"/>
-            </StackPanel>
+            <!-- Status card: animated scroll chevrons + status + gradient progress -->
+            <Border Grid.Row="1" Margin="30,20,30,0" Padding="16,13,16,14"
+                    CornerRadius="12" Background="{DynamicResource Brush.Background}"
+                    BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1"
+                    SnapsToDevicePixels="True">
+                <StackPanel>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
 
-            <TextBlock x:Name="VersionText" Grid.Row="2" Text="" FontSize="11"
-                       Foreground="{DynamicResource Brush.Text.Tertiary}" HorizontalAlignment="Right"/>
+                        <!-- Three small downward chevrons flow in sequence: a quiet visual cue for
+                             auto-scrolling that belongs to FlowWheel instead of a generic spinner. -->
+                        <Canvas Grid.Column="0" Width="15" Height="19" Margin="0,0,11,0"
+                                VerticalAlignment="Center" IsHitTestVisible="False">
+                            <Path x:Name="CueTop" Data="M 1,0 L 7.5,5.5 L 14,0" Stroke="{DynamicResource Brush.Accent}"
+                                  StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                  StrokeLineJoin="Round" Opacity="0.22">
+                                <Path.RenderTransform><TranslateTransform x:Name="CueTopShift" Y="0"/></Path.RenderTransform>
+                            </Path>
+                            <Path x:Name="CueMid" Data="M 1,0 L 7.5,5.5 L 14,0" Stroke="{DynamicResource Brush.Accent}"
+                                  StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                  StrokeLineJoin="Round" Opacity="0.22" Canvas.Top="6">
+                                <Path.RenderTransform><TranslateTransform x:Name="CueMidShift" Y="0"/></Path.RenderTransform>
+                            </Path>
+                            <Path x:Name="CueBottom" Data="M 1,0 L 7.5,5.5 L 14,0" Stroke="{DynamicResource Brush.Accent}"
+                                  StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                  StrokeLineJoin="Round" Opacity="0.22" Canvas.Top="12">
+                                <Path.RenderTransform><TranslateTransform x:Name="CueBottomShift" Y="0"/></Path.RenderTransform>
+                            </Path>
+                        </Canvas>
+
+                        <TextBlock x:Name="StatusText" Grid.Column="1"
+                                   Text="{DynamicResource SplashInitializing}"
+                                   FontSize="13" Foreground="{DynamicResource Brush.Text.Primary}"
+                                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis">
+                            <TextBlock.RenderTransform>
+                                <TranslateTransform x:Name="StatusShift" Y="0"/>
+                            </TextBlock.RenderTransform>
+                        </TextBlock>
+                    </Grid>
+
+                    <Grid Height="5" Margin="0,12,0,0">
+                        <Border Background="{DynamicResource Brush.Slider.Track}" CornerRadius="2.5"/>
+                        <Border x:Name="ProgressFill" CornerRadius="2.5"
+                                Background="{StaticResource SplashProgressGradient}"
+                                RenderTransformOrigin="0,0.5">
+                            <Border.RenderTransform>
+                                <ScaleTransform x:Name="ProgressScale" ScaleX="0" ScaleY="1"/>
+                            </Border.RenderTransform>
+                        </Border>
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <!-- Footer: one-line interaction hint + version pill -->
+            <Grid Grid.Row="3" Margin="30,0,30,22">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Path Width="13" Height="13" Margin="0,0,7,0" VerticalAlignment="Center"
+                          Data="{StaticResource IconScroll}"
+                          Stroke="{DynamicResource Brush.Text.Tertiary}" StrokeThickness="1.8"
+                          StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                          Stretch="Uniform"/>
+                    <TextBlock Text="{DynamicResource SplashHint}" FontSize="11.5"
+                               Foreground="{DynamicResource Brush.Text.Tertiary}"
+                               VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                </StackPanel>
+
+                <Border Grid.Column="1" VerticalAlignment="Center" Padding="9,4"
+                        CornerRadius="9" Background="{DynamicResource Brush.Background}"
+                        BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1">
+                    <TextBlock x:Name="VersionText" FontFamily="{StaticResource ReadoutFontFamily}"
+                               FontSize="11" Foreground="{DynamicResource Brush.Text.Secondary}"/>
+                </Border>
+            </Grid>
         </Grid>
     </Border>
 </Window>

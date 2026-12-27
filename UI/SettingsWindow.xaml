@@ -46,7 +46,7 @@
                             <TextBlock Text="FlowWheel" FontFamily="{StaticResource DisplayFontFamily}"
                                        FontSize="19" FontWeight="SemiBold"
                                        Foreground="{DynamicResource Brush.Text.Primary}"/>
-                            <TextBlock x:Name="VersionLabel" Text="v1.8.2" FontFamily="{StaticResource ReadoutFontFamily}"
+                            <TextBlock x:Name="VersionLabel" Text="v1.8.3" FontFamily="{StaticResource ReadoutFontFamily}"
                                        FontSize="12" Foreground="{DynamicResource Brush.Text.Tertiary}" Margin="0,1,0,0"/>
                         </StackPanel>
                     </StackPanel>
@@ -1213,7 +1213,7 @@
                                 <Border Background="{DynamicResource Brush.Control.Background}"
                                         BorderBrush="{DynamicResource Brush.Control.Border}" BorderThickness="1"
                                         CornerRadius="10" Padding="10,3" Margin="0,8,0,0" HorizontalAlignment="Center">
-                                    <TextBlock x:Name="VersionText" Text="Version 1.8.2" FontSize="11"
+                                    <TextBlock x:Name="VersionText" Text="Version 1.8.3" FontSize="11"
                                                Foreground="{DynamicResource Brush.Text.Secondary}" HorizontalAlignment="Center"/>
                                 </Border>
                                 <TextBlock Text="{DynamicResource AppDescription}" FontSize="12.5"
