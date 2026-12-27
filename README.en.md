@@ -1,166 +1,238 @@
-<div align="center">
-  <img src="Assets/icons/flowwheel-app.png" width="120" alt="FlowWheel icon" />
-</div>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="Assets_for_GitHub_Readme/banner-dark.png">
+    <source media="(prefers-color-scheme: light)" srcset="Assets_for_GitHub_Readme/banner-light.png">
+    <img src="Assets_for_GitHub_Readme/banner-light.png" alt="FlowWheel — smooth auto-scroll for Windows" width="100%">
+  </picture>
+</p>
 
-<h1 align="center">FlowWheel</h1>
+<p align="center">
+  <a href="https://github.com/humanfirework/FlowWheel/releases/latest"><img src="https://img.shields.io/github/v/release/humanfirework/FlowWheel?sort=semver&label=release" alt="Latest release"></a>
+  <a href="https://github.com/humanfirework/FlowWheel/actions/workflows/build.yml"><img src="https://github.com/humanfirework/FlowWheel/actions/workflows/build.yml/badge.svg" alt="Build status"></a>
+  <a href="https://github.com/humanfirework/FlowWheel/releases"><img src="https://img.shields.io/github/downloads/humanfirework/FlowWheel/total?label=downloads" alt="Downloads"></a>
+  <img src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011%20x64-0078D4?logo=windows11&logoColor=white" alt="Windows 10/11 x64">
+  <img src="https://img.shields.io/badge/C%23-WPF-239120?logo=csharp&logoColor=white" alt="C# / WPF">
+  <img src="https://img.shields.io/badge/.NET-10-512BD4?logo=dotnet&logoColor=white" alt=".NET 10">
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/humanfirework/FlowWheel?color=blue" alt="MIT License"></a>
+</p>
 
-<div align="center">
+<p align="center">
+  <a href="./README.md">中文</a> | <strong>English</strong> · <a href="#quick-start">Quick start</a> · <a href="#screenshots">Screenshots</a> · <a href="#faq">FAQ</a>
+</p>
 
-[![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Build Status](https://github.com/humanfirework/FlowWheel/actions/workflows/build.yml/badge.svg)](https://github.com/humanfirework/FlowWheel/actions)
-[![Version](https://img.shields.io/badge/version-v1.8.3-green.svg)](https://github.com/humanfirework/FlowWheel/releases)
+> **Press the middle button, drag to scroll, release to glide.**  
+> FlowWheel is a native Windows auto-scroll utility: no browser extension, no per-app integration, and a smooth browser-style scrolling experience in any scrollable window.
 
-[中文](./README.md) | **English**
+## Why FlowWheel
 
-</div>
-
-## Overview
-
-FlowWheel is a Windows auto-scrolling tool: press the middle mouse button (or another trigger you choose) to set an anchor, then move the pointer to scroll by direction and distance. Release or trigger again to glide with inertia. The default UI uses warm paper, ink teal and small orange accents; the settings and update windows use native Fluent window chrome.
-
-## Interface previews
-
-![Settings window in English, light theme](docs/previews/settings-en.png)
-
-| Dark theme | Update dialog |
+| Feature | What it does |
 | --- | --- |
-| ![Settings window, dark theme](docs/previews/settings-dark.png) | ![Update dialog](docs/previews/update-dialog-light.png) |
+| **Middle-click to start** | Press the middle mouse button (or a custom XButton / keyboard key) to place an anchor, then move the pointer to control direction and speed. Press again or release to fling into inertia. |
+| **Real smooth inertia** | Displacement drives continuous velocity; release speed is measured from recent pointer samples. Tune friction, response time, soft start, axis lock and max speed; choose linear, exponential, logarithmic, sigmoid or a custom curve. |
+| **Smooth wheel & reading mode** | Turn notches into eased animations, or enable Reading mode (`Ctrl+Alt+R` by default) for hands-free scrolling with live wheel speed control. |
+| **Per-app control** | Blacklist / whitelist rules, per-app sensitivity and dead zone, multi-monitor sync (experimental), and clear warnings for elevated targets. |
+| **Native Fluent UI** | Built with C# / WPF / .NET 10 and [WPF-UI](https://github.com/lepoco/wpfui): Mica backdrop, light / dark / follow-system themes, vector brand icon, custom icon set, and full Chinese / English UI. |
+| **Local, private, open** | Settings stay on your PC — no account, telemetry or usage uploads. MIT licensed, with 24 regression check groups and automated release builds. |
 
-These are screenshots of the running windows ([English About page](docs/previews/about-en.png)). The default paper-wing sprite blinks, flaps, looks toward the pointer, tilts with the drag and smiles on release:
+## Screenshots
 
-![Paper-wing sprite motion preview](docs/previews/flowwheel-motion.gif)
+<a id="screenshots"></a>
 
-[Static preview of the animation states](docs/previews/flowwheel-overlay-states.png)
+| Light theme | Dark theme |
+| --- | --- |
+| ![Settings window — light theme](docs/previews/readme-general-light.png) | ![Settings window — dark theme](docs/previews/readme-general-dark.png) |
+
+| Configuration & diagnostics | About |
+| --- | --- |
+| ![Configuration and diagnostics](docs/previews/round6-configdiag.png) | ![About FlowWheel](docs/previews/round6-about.png) |
+
+<p align="center">
+  <img src="docs/previews/splash-redesign.png" alt="Startup splash — light / dark" width="92%">
+</p>
+
+<p align="center">
+  <img src="docs/previews/overlay-spring-8way.png" alt="Overlay mascot on light and dark backgrounds" width="430">
+</p>
+
+All screenshots are from the running Windows client at 125% scaling. The vector overlay mascot looks toward the drag direction, tilts, flaps its wings and lights up gem arrows; you can also replace it with your own PNG / JPG icon.
 
 ## Core features
 
-### Scrolling modes
+### Triggers and scroll engine
 
-- **Click to toggle (default)**: one press of the trigger places the anchor; move the pointer without holding a button to scroll. Pressing the trigger again releases the drag into inertia; left/right or another mouse button stops immediately.
-- **Hold and drag**: hold the trigger while dragging. Releasing throws the scroll with inertia. With modifier combinations, the modifier and main key can be released in either order.
-- **Continuous directions**: drag up, down, left, right or diagonally. Pointer displacement is converted to a continuous vector, so all eight major directions are natural parts of it. Vertical and horizontal sensitivity are independent; axis lock is adjustable.
-- **Inertia physics**: release velocity sets the initial fling speed. Fine controls include friction, inertia multiplier, response time, soft start and maximum speed.
-- **Accidental-scroll protection**: adjustable dead zone and delayed start for hold mode. A delayed middle-button press is kept separate from an ordinary middle click.
+- **Click to toggle (default)**: press the trigger once to set an anchor and move the pointer without holding anything; press again to release inertia, or click left / right to stop immediately.
+- **Hold and drag**: hold the trigger while dragging; release to continue with the measured flick velocity. Modifiers and the main key can be released in either order.
+- **8 directions with continuous input**: up, down, left, right and diagonals all work naturally. Optional axis lock, independent vertical / horizontal sensitivity and dead zones.
+- **Fine-tuning**: dead zone, soft-start range, response time, axis lock ratio, friction, inertia multiplier and maximum speed; optional “break speed limit”; visual custom curve editor.
+- **Accidental-scroll protection**: delayed start (off by default); a delayed middle click is kept separate from an ordinary click.
 
-### Wheel and reading
+### Smooth wheel and reading mode
 
-- **Smooth wheel (optional)**: turns discrete wheel notches into an eased animation, with 60–300 ms duration. It works while idle; Ctrl/Shift/Alt/Win combinations, filtered apps and already-active scroll sessions pass through natively.
-- **Reading mode (optional)**: enable it in settings, then press its hotkey (default `Ctrl+Alt+R`) to start or stop continuous scrolling. The wheel adjusts speed in real time; the initial speed never exceeds the configured maximum.
-- **Global enable**: customise the global toggle hotkey (default `Ctrl+Alt+S`); the master switch is also available in settings and the tray.
+- **Smooth wheel**: converts wheel notches into a 60–300 ms eased animation; off by default. Ctrl / Shift / Alt / Win combinations pass through untouched for zooming and native shortcuts.
+- **Reading mode**: toggle continuous scrolling with its hotkey (default `Ctrl+Alt+R`), and adjust speed live with the wheel; initial speed never exceeds the configured maximum.
+- **Global switch**: press `Ctrl+Alt+S` (default) to pause / resume auto-scroll globally, or use the settings / tray switch.
 
-### Triggers and hotkeys
+### Triggers, hotkeys and app filtering
 
-- **Mouse triggers**: `MiddleMouse`, `XButton1`, `XButton2`, with Ctrl/Alt/Shift/Win combinations. Global toggle and Reading mode hotkeys can also record these mouse buttons via “Listen”.
-- **Keyboard triggers**: letters, digits, Space, Enter, Tab, arrow keys, numpad and punctuation keys, plus F1–F24. Press a key while “Listen” is active, or type its name manually.
-- **Shared key parsing**: number keys accept both `D0…D9` and `0…9`; global hotkeys and scroll triggers use the same key catalog. Conflicting shortcuts are flagged in settings.
+- **Mouse triggers**: `MiddleMouse`, `XButton1`, `XButton2`, with Ctrl / Alt / Shift / Win modifiers; global hotkeys can also record mouse buttons.
+- **Keyboard triggers**: letters, digits, Space, Enter, Tab, arrow keys, numpad, punctuation and F1–F24 — record via “Listen” or type a key name.
+- **App filtering**: blacklist / whitelist; enable “Use custom settings” per app for its own sensitivity and dead zone; FlowWheel's own window is never treated as a target.
+- **Synchronised scrolling (experimental)**: posts matching wheel messages to other monitors or adjacent visible windows; support depends on the target app.
+- **Elevated target prompt**: warns when the target window runs as administrator while FlowWheel is not elevated, and offers a one-click elevated restart.
 
-### Apps and windows
+### Appearance, overlay and diagnostics
 
-- **Blacklist / whitelist**: block auto-scroll in games and other selected apps, or enable it only for apps on the allow list.
-- **Per-app parameters**: turn on “Use custom settings” for an app to give it its own sensitivity and dead zone. In blacklist mode this switch also makes the app an allowed exception.
-- **Synchronised scrolling (experimental)**: discover other monitors and adjacent visible windows, then post matching wheel messages while dragging. This is a best-effort helper; not every app accepts posted wheel messages.
-- **Smart filtering**: pauses while FlowWheel's own window is active, with optional warnings when the target has higher privileges.
-
-### Appearance and feedback
-
-- **Fluent chrome**: settings and update windows use [WPF-UI](https://github.com/lepoco/wpfui) 4.3.0 `FluentWindow` / `TitleBar`, with Mica backdrop, rounded corners and theme-aware captions. The startup splash remains a short borderless progress card.
-- **Light, dark and follow-system themes**: warm paper light palette and ink-dark palette. The sidebar shares one selection bar that glides and settles between pages.
-- **Paper-wing sprite**: an original vector sprite whose eyes and tilt follow the drag direction; wings flap and a release ripple adds feedback. You can replace its appearance with a custom PNG/JPG icon.
-- **Responsive layout**: minimum width 520, adaptive page headlines, and saved window position and size.
+- **Fluent windows**: [WPF-UI](https://github.com/lepoco/wpfui) 4.3.0 `FluentWindow` / `TitleBar`, Mica backdrop, rounded corners, theme-aware caption and custom bold-stroke icon set.
+- **Light / dark / follow system**: two complete palettes; grouped indented sidebar with a shared sliding indicator and visible keyboard focus states.
+- **Brand and splash**: one vector source (`Core/BrandIconArt.cs`) drives crisp in-app logos at any DPI and a 10-frame multi-size `app.ico`; the startup splash uses a restrained brand animation with scroll-cue chevrons.
+- **Overlay mascot**: original vector sprite with 8-way gem compass, spring push / overshoot, reading / drag / release expressions and a state badge; custom PNG / JPG icon supported.
+- **Configuration & diagnostics**: export / import JSON config (with automatic `config.json.bak`), open config folder, inspect hooks / elevation / performance mode, copy diagnostics, and reset everything to defaults.
 
 ## Quick start
 
+<a id="quick-start"></a>
+
+### Requirements
+
+- Windows 10 / 11 (64-bit)
+- Release builds are self-contained single-file executables — no .NET runtime installation needed
+- Mica backdrop requires Windows 11 22H2 or newer; older systems fall back to an opaque background
+- Full UI validation environment: Windows 11 25H2 at 125% scaling; Windows 10 has not been fully tested yet
+
 ### Install
 
-```powershell
-# Scoop (recommended)
-scoop install https://github.com/humanfirework/FlowWheel/raw/main/flowwheel.json
+**Option 1: Scoop (recommended)**
 
-# Update
+```powershell
+scoop install https://github.com/humanfirework/FlowWheel/raw/main/flowwheel.json
+# Update later
 scoop update flowwheel
 ```
 
-Or download `FlowWheel.exe` from [Releases](https://github.com/humanfirework/FlowWheel/releases) and run it directly.
+**Option 2: Direct download**
 
-### Use
+1. Download `FlowWheel-Windows-x64.zip` from [Releases](https://github.com/humanfirework/FlowWheel/releases/latest)
+2. Extract and keep `FlowWheel.exe` and `app.ico` together in one folder (`app.ico` is used for crisp tray / taskbar icons)
+3. Run `FlowWheel.exe`; it lives in the system tray
 
-1. Launch FlowWheel; it lives in the system tray.
-2. In a scrollable window, click the default trigger (middle mouse). Move the pointer away from the anchor to scroll; left/right click stops.
-3. If you prefer holding, choose “hold and drag” under Behaviour → Trigger mode.
-4. For a fling, press the trigger again in toggle mode, or simply release the held trigger.
-5. For hands-free continuous reading, enable Reading mode on the Behaviour page, press `Ctrl+Alt+R` to toggle it, and use the wheel to change speed.
+### 30-second tour
 
-> Defaults: Toggle mode, middle-mouse trigger, smooth wheel off, reading mode off. All are configurable; hotkeys are grouped on the Shortcuts page.
+1. Launch FlowWheel — it runs in the system tray; right-click the tray icon to open settings.
+2. In any scrollable window, press the **middle mouse button**, then move the pointer up / down / left / right to scroll.
+3. Press the middle button again to release the current drag into inertia; left or right click stops immediately.
+4. Prefer holding? Switch to “Hold and drag” under **Settings → Trigger & wheel → Trigger mode**.
+5. For hands-free reading, enable Reading mode on the Behavior page, press `Ctrl+Alt+R`, and adjust speed with the wheel.
+
+| Action | Default |
+| --- | --- |
+| Trigger key | Middle mouse `MiddleMouse` |
+| Trigger mode | Click to toggle (Toggle) |
+| Global pause / resume | `Ctrl+Alt+S` |
+| Reading mode toggle | `Ctrl+Alt+R` |
+| Smooth wheel | Off |
+| Theme | Light (dark / follow system available) |
+
+> Every binding is configurable in Settings; the Shortcuts page supports captured input and shows inline conflict warnings.
 
 ## Configuration and privacy
 
-- An existing writable portable `config.json` beside the executable keeps being used. Fresh installs use `%APPDATA%\FlowWheel\config.json`. Placement is saved even before the settings window is closed, and missing or invalid values from older configs are normalised on load.
-- Settings stay local. There are **no accounts, behaviour telemetry or usage-data uploads**.
-- The automatic update check requests public release metadata from GitHub Releases, cached for at most 24 hours after a successful check. “Update now” hands the release page to the system browser; installing is your choice.
-- Global mouse/keyboard listeners operate only while FlowWheel is running, for triggers and hotkey capture. They do not record input content.
+- If a writable portable `config.json` exists next to the executable, FlowWheel keeps using it; otherwise it uses `%APPDATA%\FlowWheel\config.json`.
+- Writes are atomic (temp file + replace); unreadable configs are backed up to `config.json.bak` before any overwrite, and missing or out-of-range values are normalised on load.
+- Settings stay local — **no accounts, behaviour telemetry or usage-data uploads**.
+- The automatic update check only reads public GitHub Releases metadata, cached for at most 24 hours after success; “Update now” opens the release page in your system browser.
+- Global mouse / keyboard listeners only operate while FlowWheel runs, for triggers and hotkey capture; they never record input content.
 
 ## FAQ
 
-### My hotkey/trigger is saved but nothing happens
+<a id="faq"></a>
 
-- Make sure the master “Enable auto-scroll” switch is on and FlowWheel is still in the tray.
-- Check the black/whitelist rules for the target; in blacklist mode only entries with custom settings enabled are exceptions.
-- Check shortcut conflicts. Record combinations with “Listen” instead of typing an unsupported manual name.
-- Apps running as administrator can reject input from a standard-privilege process. FlowWheel warns about higher-privilege targets; elevate only when needed.
+### The trigger key does nothing
+
+- Make sure “Enable auto-scroll” is on and the tray icon is still present.
+- Check blacklist / whitelist rules for the target app; in blacklist mode only entries with “Use custom settings” enabled are exceptions.
+- Check the Shortcuts page for conflicts between trigger, global toggle and Reading mode hotkeys.
+- If the target window runs as administrator, a standard-privilege FlowWheel cannot inject wheel input into it; use the elevated restart prompt when needed.
 
 ### The wheel feels sticky or delayed
 
-- Smooth wheel is off by default. If enabled, shorten its animation duration (minimum 60 ms) on the Behaviour page.
-- Holding Ctrl/Shift/Alt/Win passes the wheel through for zooming, horizontal scrolling and system combinations.
+- Smooth wheel is off by default; if enabled, shorten its duration (minimum 60 ms) on the Trigger & wheel page.
+- Holding Ctrl / Shift / Alt / Win passes wheel input through natively for zooming and horizontal scrolling.
 
 ### A window does not follow synchronised scrolling
 
-- The experimental feature probes adjacent windows and posts `WM_MOUSEWHEEL` / `WM_MOUSEHWHEEL`. Some games, sandboxes and apps that ignore posted wheel messages will not respond.
-- Check permission compatibility with elevated targets and that the window is not filtered out.
+- Synchronised scrolling is a best-effort helper based on adjacent-window probing and `WM_MOUSEWHEEL` / `WM_MOUSEHWHEEL`; some games, sandboxes or apps that ignore posted wheel messages will not respond.
+- Make sure the window is not filtered out and that elevation levels are compatible (admin windows need FlowWheel elevated too).
+
+### Configuration or window placement looks wrong
+
+- Open **Configuration & diagnostics** to export the current config, import a backup, open the config folder, or reset everything to defaults (a `config.json.bak` is kept).
+- You can also edit `%APPDATA%\FlowWheel\config.json` manually; a corrupted file is automatically backed up as `config.json.bak` and FlowWheel starts with defaults.
+
+### Why do the splash and overlay animate?
+
+- FlowWheel uses WPF vectors and spring animations and follows the display refresh rate on 120 / 144 Hz screens; animations degrade to static rendering when Windows animations are disabled.
+- The performance mode (Power saver / Balanced / High performance) only controls FlowWheel's own scroll pump rate and overlay FPS cap — it never changes OS power plans or other applications.
 
 ## Architecture
 
 ```text
-UI (WPF .NET 10, WPF-UI Fluent chrome)
- ├─ SettingsWindow / UpdateWindow / SplashWindow / OverlayWindow
- ├─ Themes: paper-light / ink-dark palettes, shared indicator animation
- └─ Controls: curve editor, toggle switch
-Core
- ├─ AutoScrollManager: trigger state machine, smooth-wheel, reading-mode gates
- ├─ ScrollEngine: directional velocity, inertia loop, SendInput wheel output
- ├─ SyncScrollManager: adjacent-window probing + posted wheel messages
- ├─ WindowManager: foreground process detection + rules/profiles
- ├─ AccelerationCurve / DirectionVector: pure math helpers
- └─ ConfigManager / ThemeManager / LanguageManager / UpdateManager
-Platform
- └─ MouseHook / KeyboardHook / NativeMethods / PrivilegeHelper
+FlowWheel (C# · WPF · .NET 10)
+├─ UI/                    SettingsWindow · SplashWindow · OverlayWindow · UpdateWindow
+│  └─ Controls/           FlowWheelMark (vector logo) · GlyphIcon set · CurveEditor · ToggleSwitch
+├─ Core/                  AutoScrollManager · ScrollEngine · SyncScrollManager
+│                         ConfigManager · WindowManager · AccelerationCurve
+│                         SmoothWheelDamper · PerformanceTuning · BrandIconArt
+│                         UpdateManager · ThemeManager · LanguageManager · UrlHelper
+├─ Platform (Core/)       MouseHook · KeyboardHook · NativeMethods · PrivilegeHelper
+├─ Themes/                Light / Dark palettes and Fluent control styles
+├─ Resources/Languages/   zh-CN · en-US (matching keys)
+├─ tests/FlowWheel.Checks 24 headless regression check groups
+└─ tools/                 Icon generation and ICO packing tools
 ```
 
-Design notes: [UI and motion design](docs/DESIGN.md), [BetterGI source review](docs/BETTERGI-REFERENCE.md), [change and verification log](docs/CHANGELOG-UI.md), [performance baseline](docs/PERFORMANCE.md). WPF-UI and other notices are in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+- **Scroll engine**: high-resolution `Stopwatch` loop at 30 / 60 / 120 Hz; wheel input via `SendInput`; pointer displacement vector and acceleration curve produce velocity; release velocity is estimated from recent pointer samples for inertia.
+- **Input hooks**: low-level mouse / keyboard hooks stay lightweight; a watchdog reinstalls hooks only after sleep / session switch or when the pointer actually moved while hooks stayed silent.
+- **Config**: `System.Text.Json` with atomic writes, normalisation and backup-before-overwrite on import.
+- **Release**: GitHub Actions builds a self-contained single-file win-x64 package on `v*` tags, creates a GitHub Release, and updates the Scoop manifest version and SHA256 automatically.
 
-## System requirements
+Design and verification notes:
 
-- Windows 10/11 (64-bit). The actual UI validation environment is **Windows 11 25H2, .NET 10, 125% scaling**; Windows 10 is not yet tested here.
-- The .NET 10 SDK is required to build from source; use a published release for the self-contained single-file build.
-- Any resolution with high-DPI support. Mica requires a supporting Windows 11 build and may fall back to a plain backdrop on older systems.
+- [UI and motion design](docs/DESIGN.md)
+- [BetterGI source review](docs/BETTERGI-REFERENCE.md)
+- [Change and verification log](docs/CHANGELOG-UI.md)
+- [Performance baseline and test report](docs/TEST-REPORT-V1.8.2.md)
+- [Splash redesign](docs/SPLASH-REDESIGN-V1.8.3.md)
+- [Third-party notices](THIRD-PARTY-NOTICES.md)
 
-## Contributing
+## Build from source
+
+Requires Windows and the .NET 10 SDK:
 
 ```powershell
 git clone https://github.com/humanfirework/FlowWheel.git
 cd FlowWheel
 
-# Restore NuGet dependencies such as WPF-UI and WebView2, then build
+# Restore dependencies and build Debug
 dotnet build FlowWheel.csproj -c Debug
 
 # Run in development mode
 dotnet run --project FlowWheel.csproj -c Debug
 
-# Regression checks (config, key names, direction vector, curves)
+# Run regression checks (24 groups)
 dotnet run --project tests/FlowWheel.Checks/FlowWheel.Checks.csproj -c Debug
+
+# Publish a self-contained single file locally (outputs to ./publish)
+dotnet publish FlowWheel.csproj -c Release -r win-x64 --self-contained true `
+  -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o ./publish
 ```
 
-Issues and pull requests are welcome. When changing core input handling, themes or config formats, please also add the checks and any unverified points to `docs/CHANGELOG-UI.md`.
+## Contributing
+
+Issues and pull requests are welcome — bug reports, feel suggestions, translation fixes and UI polish all help.
+
+- For bug reports, include your Windows version, display scaling, reproduction steps and expected behaviour.
+- When changing core input handling, themes or config formats, run `tests/FlowWheel.Checks` and record verified / unverified points in `docs/CHANGELOG-UI.md`.
+- UI changes are easier to review with light / dark screenshots attached.
 
 ## Support
 
@@ -170,13 +242,13 @@ If FlowWheel helps you, consider buying me a coffee. Thank you!
   <table>
     <tr>
       <td align="center">
-        <img src="https://github.com/humanfirework/FlowWheel/raw/main/Assets/alipay_qr.jpg" width="150" alt="Alipay" />
+        <img src="Assets/alipay_qr.jpg" width="150" alt="Alipay QR code" />
         <br/>
         <strong>Alipay</strong>
       </td>
       <td width="40"></td>
       <td align="center">
-        <img src="https://github.com/humanfirework/FlowWheel/raw/main/Assets/weixin.jpg" width="150" alt="WeChat Pay" />
+        <img src="Assets/weixin.jpg" width="150" alt="WeChat Pay QR code" />
         <br/>
         <strong>WeChat Pay</strong>
       </td>
@@ -186,4 +258,4 @@ If FlowWheel helps you, consider buying me a coffee. Thank you!
 
 ## License
 
-[MIT License](LICENSE). Third-party libraries and reference projects are listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+[MIT License](LICENSE). Third-party components such as WPF-UI, Markdig and WebView2 are listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
