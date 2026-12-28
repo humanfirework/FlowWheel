@@ -32,7 +32,7 @@
 | **Smooth wheel & reading mode** | Turn notches into eased animations, or enable Reading mode (`Ctrl+Alt+R` by default) for hands-free scrolling with live wheel speed control. |
 | **Per-app control** | Blacklist / whitelist rules, per-app sensitivity and dead zone, multi-monitor sync (experimental), and clear warnings for elevated targets. |
 | **Native Fluent UI** | Built with C# / WPF / .NET 10 and [WPF-UI](https://github.com/lepoco/wpfui): Mica backdrop, light / dark / follow-system themes, vector brand icon, custom icon set, and full Chinese / English UI. |
-| **Local, private, open** | Settings stay on your PC — no account, telemetry or usage uploads. MIT licensed, with 24 regression check groups and automated release builds. |
+| **Local, private, open** | Settings stay on your PC — no account, telemetry or usage uploads. MIT licensed, with 29 regression check groups and automated release builds. |
 
 ## Screenshots
 
@@ -45,6 +45,10 @@
 | Configuration & diagnostics | About |
 | --- | --- |
 | ![Configuration and diagnostics](docs/previews/round6-configdiag.png) | ![About FlowWheel](docs/previews/round6-about.png) |
+
+| Update dialog · Dark | Update dialog · Light |
+| --- | --- |
+| ![Update dialog — dark](docs/previews/round8-update-dark.png) | ![Update dialog — light](docs/previews/round8-update-light.png) |
 
 <p align="center">
   <img src="docs/previews/splash-redesign.png" alt="Startup splash — light / dark" width="92%">
@@ -63,13 +67,14 @@ All screenshots are from the running Windows client at 125% scaling. The vector 
 - **Click to toggle (default)**: press the trigger once to set an anchor and move the pointer without holding anything; press again to release inertia, or click left / right to stop immediately.
 - **Hold and drag**: hold the trigger while dragging; release to continue with the measured flick velocity. Modifiers and the main key can be released in either order.
 - **8 directions with continuous input**: up, down, left, right and diagonals all work naturally. Optional axis lock, independent vertical / horizontal sensitivity and dead zones.
-- **Fine-tuning**: dead zone, soft-start range, response time, axis lock ratio, friction, inertia multiplier and maximum speed; optional “break speed limit”; visual custom curve editor.
+- **Fine-tuning**: four one-click feel presets (Gentle / Balanced / Swift / Precise); independent vertical / horizontal sensitivity and dead zones, soft-start range, response time, axis lock ratio, friction, inertia multiplier and maximum speed; optional per-axis drag direction inversion; optional “break speed limit”.
+- **Smoother custom curves**: custom curves use shape-preserving monotone cubic interpolation (PCHIP), so passing through multiple control points creates no flat spots or kinks. The editor includes Soft S / Fast start / Fine control templates, a live “drag → speed output” readout, right-click add/remove and live drag preview.
 - **Accidental-scroll protection**: delayed start (off by default); a delayed middle click is kept separate from an ordinary click.
 
 ### Smooth wheel and reading mode
 
 - **Smooth wheel**: converts wheel notches into a 60–300 ms eased animation; off by default. Ctrl / Shift / Alt / Win combinations pass through untouched for zooming and native shortcuts.
-- **Reading mode**: toggle continuous scrolling with its hotkey (default `Ctrl+Alt+R`), and adjust speed live with the wheel; initial speed never exceeds the configured maximum.
+- **Reading mode**: toggle continuous scrolling with its hotkey (default `Ctrl+Alt+R`), and adjust speed live with the wheel (5–100 px/s per notch, configurable); initial speed never exceeds the configured maximum.
 - **Global switch**: press `Ctrl+Alt+S` (default) to pause / resume auto-scroll globally, or use the settings / tray switch.
 
 ### Triggers, hotkeys and app filtering
@@ -77,6 +82,7 @@ All screenshots are from the running Windows client at 125% scaling. The vector 
 - **Mouse triggers**: `MiddleMouse`, `XButton1`, `XButton2`, with Ctrl / Alt / Shift / Win modifiers; global hotkeys can also record mouse buttons.
 - **Keyboard triggers**: letters, digits, Space, Enter, Tab, arrow keys, numpad, punctuation and F1–F24 — record via “Listen” or type a key name.
 - **App filtering**: blacklist / whitelist; enable “Use custom settings” per app for its own sensitivity and dead zone; FlowWheel's own window is never treated as a target.
+- **Fullscreen auto-pause**: optional — while a foreground window covers its whole monitor (games, fullscreen video, presentations), triggers and smooth wheel are ignored to prevent accidental input.
 - **Synchronised scrolling (experimental)**: posts matching wheel messages to other monitors or adjacent visible windows; support depends on the target app.
 - **Elevated target prompt**: warns when the target window runs as administrator while FlowWheel is not elevated, and offers a one-click elevated restart.
 
@@ -86,7 +92,7 @@ All screenshots are from the running Windows client at 125% scaling. The vector 
 - **Light / dark / follow system**: two complete palettes; grouped indented sidebar with a shared sliding indicator and visible keyboard focus states.
 - **Brand and splash**: one vector source (`Core/BrandIconArt.cs`) drives crisp in-app logos at any DPI and a 10-frame multi-size `app.ico`; the startup splash uses a restrained brand animation with scroll-cue chevrons.
 - **Overlay mascot**: original vector sprite with 8-way gem compass, spring push / overshoot, reading / drag / release expressions and a state badge; custom PNG / JPG icon supported.
-- **Configuration & diagnostics**: export / import JSON config (with automatic `config.json.bak`), open config folder, inspect hooks / elevation / performance mode, copy diagnostics, and reset everything to defaults.
+- **Configuration & diagnostics**: export / import JSON config (with automatic `config.json.bak`), open config folder, inspect hooks / elevation / performance mode, copy diagnostics, and reset everything to defaults. The update dialog uses a launcher-style illustration layout and native FlowDocument release notes with no WebView2 dependency.
 
 ## Quick start
 
@@ -186,7 +192,7 @@ FlowWheel (C# · WPF · .NET 10)
 ├─ Platform (Core/)       MouseHook · KeyboardHook · NativeMethods · PrivilegeHelper
 ├─ Themes/                Light / Dark palettes and Fluent control styles
 ├─ Resources/Languages/   zh-CN · en-US (matching keys)
-├─ tests/FlowWheel.Checks 24 headless regression check groups
+├─ tests/FlowWheel.Checks 29 headless regression check groups
 └─ tools/                 Icon generation and ICO packing tools
 ```
 
@@ -202,6 +208,7 @@ Design and verification notes:
 - [Change and verification log](docs/CHANGELOG-UI.md)
 - [Performance baseline and test report](docs/TEST-REPORT-V1.8.2.md)
 - [Splash redesign](docs/SPLASH-REDESIGN-V1.8.3.md)
+- [v1.9.0 release notes and verification](docs/RELEASE-V1.9.0.md)
 - [Third-party notices](THIRD-PARTY-NOTICES.md)
 
 ## Build from source
@@ -218,7 +225,7 @@ dotnet build FlowWheel.csproj -c Debug
 # Run in development mode
 dotnet run --project FlowWheel.csproj -c Debug
 
-# Run regression checks (24 groups)
+# Run regression checks (29 groups)
 dotnet run --project tests/FlowWheel.Checks/FlowWheel.Checks.csproj -c Debug
 
 # Publish a self-contained single file locally (outputs to ./publish)
@@ -258,4 +265,4 @@ If FlowWheel helps you, consider buying me a coffee. Thank you!
 
 ## License
 
-[MIT License](LICENSE). Third-party components such as WPF-UI, Markdig and WebView2 are listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+[MIT License](LICENSE). Third-party components such as WPF-UI and Markdig are listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

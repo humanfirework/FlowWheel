@@ -46,7 +46,7 @@
                             <TextBlock Text="FlowWheel" FontFamily="{StaticResource DisplayFontFamily}"
                                        FontSize="19" FontWeight="SemiBold"
                                        Foreground="{DynamicResource Brush.Text.Primary}"/>
-                            <TextBlock x:Name="VersionLabel" Text="v1.8.3" FontFamily="{StaticResource ReadoutFontFamily}"
+                            <TextBlock x:Name="VersionLabel" Text="v1.9.0" FontFamily="{StaticResource ReadoutFontFamily}"
                                        FontSize="12" Foreground="{DynamicResource Brush.Text.Tertiary}" Margin="0,1,0,0"/>
                         </StackPanel>
                     </StackPanel>
@@ -145,11 +145,11 @@
                 <Border HorizontalAlignment="Left" MinHeight="40">
                     <TextBlock x:Name="PageTitle" Text="{DynamicResource PageTitle.General}"
                            AutomationProperties.HeadingLevel="Level1"
-                           FontFamily="{StaticResource DisplayFontFamily}" FontSize="30" FontWeight="SemiBold"
+                           FontFamily="{StaticResource DisplayFontFamily}" FontSize="28" FontWeight="SemiBold"
                            VerticalAlignment="Center" Foreground="{DynamicResource Brush.Text.Primary}"/>
                 </Border>
                 <TextBlock x:Name="PageSubtitle" Text="{DynamicResource NavGeneralDesc}"
-                           FontSize="14" Foreground="{DynamicResource Brush.Text.Secondary}"
+                           FontSize="13.5" Foreground="{DynamicResource Brush.Text.Secondary}"
                            Margin="0,5,0,0" TextWrapping="Wrap" MaxHeight="48"/>
             </StackPanel>
 
@@ -164,7 +164,7 @@
                         </StackPanel.RenderTransform>
 
                         <!-- Hero banner: BetterGI-style dashboard header with the FlowWheel mascot -->
-                        <Border CornerRadius="12" Margin="0,0,0,16" BorderThickness="1"
+                        <Border CornerRadius="14" Margin="0,0,0,16" BorderThickness="1"
                                 BorderBrush="{DynamicResource Brush.Hero.Border}"
                                 Background="{DynamicResource Brush.Hero.Background}"
                                 ClipToBounds="True" SnapsToDevicePixels="True">
@@ -377,6 +377,21 @@
 
                                 <TextBlock Text="{DynamicResource TipReadingModeSpeed}" FontSize="12"
                                            Foreground="{DynamicResource Brush.Accent}" TextWrapping="Wrap" Margin="0,-2,0,0"/>
+
+                                <Border Style="{StaticResource SettingDivider}"/>
+
+                                <Grid Style="{StaticResource SettingRow}" Margin="0,0,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                                        <TextBlock Text="{DynamicResource LabelDisableFullscreen}" Style="{StaticResource SettingLabel}"/>
+                                        <TextBlock Text="{DynamicResource DescDisableFullscreen}" Style="{StaticResource SettingDescription}"/>
+                                    </StackPanel>
+                                    <controls:ToggleSwitch x:Name="FullscreenDisableToggle" Grid.Column="1" VerticalAlignment="Center"
+                                                          IsOnChanged="FullscreenDisableToggle_IsOnChanged"/>
+                                </Grid>
                             </StackPanel>
                         </Border>
 
@@ -474,6 +489,29 @@
 
                         <Border Style="{StaticResource CardStyle}">
                             <StackPanel>
+                                <TextBlock Text="{DynamicResource SectionFeelPresets}" Style="{StaticResource SectionTitle}"/>
+                                <TextBlock Text="{DynamicResource DescFeelPresets}" Style="{StaticResource SettingDescription}" Margin="0,0,0,10"/>
+                                <WrapPanel>
+                                    <Button Content="{DynamicResource FeelGentle}" Tag="Gentle"
+                                            Style="{StaticResource ModernButton}" Padding="13,0" Margin="0,0,8,8"
+                                            ToolTip="{DynamicResource FeelGentleTip}" Click="FeelPreset_Click"/>
+                                    <Button Content="{DynamicResource FeelBalanced}" Tag="Balanced"
+                                            Style="{StaticResource ModernButton}" Padding="13,0" Margin="0,0,8,8"
+                                            ToolTip="{DynamicResource FeelBalancedTip}" Click="FeelPreset_Click"/>
+                                    <Button Content="{DynamicResource FeelSwift}" Tag="Swift"
+                                            Style="{StaticResource ModernButton}" Padding="13,0" Margin="0,0,8,8"
+                                            ToolTip="{DynamicResource FeelSwiftTip}" Click="FeelPreset_Click"/>
+                                    <Button Content="{DynamicResource FeelPrecise}" Tag="Precise"
+                                            Style="{StaticResource ModernButton}" Padding="13,0" Margin="0,0,8,8"
+                                            ToolTip="{DynamicResource FeelPreciseTip}" Click="FeelPreset_Click"/>
+                                </WrapPanel>
+                                <TextBlock x:Name="FeelPresetStatusText" FontSize="12" Foreground="{DynamicResource Brush.Accent}"
+                                           TextWrapping="Wrap" Margin="0,2,0,0"/>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource CardStyle}">
+                            <StackPanel>
                                 <TextBlock Text="{DynamicResource SectionSensitivity}" Style="{StaticResource SectionTitle}"/>
 
                                 <Grid Style="{StaticResource SettingRow}">
@@ -527,7 +565,20 @@
                                             ValueChanged="HorizontalSpeedSlider_ValueChanged"/>
                                 </StackPanel>
 
-                                <StackPanel Margin="0,0,0,14">
+                                <Grid Margin="0,0,0,10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                                        <TextBlock Text="{DynamicResource LabelIndependentDeadzone}" Style="{StaticResource SettingLabel}"/>
+                                        <TextBlock Text="{DynamicResource DescIndependentDeadzone}" Style="{StaticResource SettingDescription}"/>
+                                    </StackPanel>
+                                    <controls:ToggleSwitch x:Name="IndependentDeadzoneToggle" Grid.Column="1" VerticalAlignment="Center"
+                                                          IsOnChanged="IndependentDeadzoneToggle_IsOnChanged"/>
+                                </Grid>
+
+                                <StackPanel x:Name="UnifiedDeadzonePanel" Margin="0,0,0,14">
                                     <Grid Margin="0,0,0,4">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*"/>
@@ -539,6 +590,32 @@
                                     <Slider x:Name="DeadzoneSlider" Minimum="5" Maximum="50" Value="20"
                                             ValueChanged="DeadzoneSlider_ValueChanged"/>
                                     <TextBlock Text="{DynamicResource DescDeadzone}" Style="{StaticResource SettingDescription}"/>
+                                </StackPanel>
+
+                                <StackPanel x:Name="IndependentDeadzonePanel" Visibility="Collapsed" Margin="0,0,0,14">
+                                    <Grid Margin="0,0,0,4">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="{DynamicResource LabelVerticalDeadzone}" Style="{StaticResource SettingLabel}"/>
+                                        <TextBlock x:Name="VerticalDeadzoneValueText" Text="20px" Grid.Column="1" Style="{StaticResource SettingValue}"/>
+                                    </Grid>
+                                    <Slider x:Name="VerticalDeadzoneSlider" Minimum="5" Maximum="50" Value="20"
+                                            TickFrequency="1" IsSnapToTickEnabled="True"
+                                            ValueChanged="VerticalDeadzoneSlider_ValueChanged" Margin="0,0,0,12"/>
+
+                                    <Grid Margin="0,0,0,4">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="{DynamicResource LabelHorizontalDeadzone}" Style="{StaticResource SettingLabel}"/>
+                                        <TextBlock x:Name="HorizontalDeadzoneValueText" Text="20px" Grid.Column="1" Style="{StaticResource SettingValue}"/>
+                                    </Grid>
+                                    <Slider x:Name="HorizontalDeadzoneSlider" Minimum="5" Maximum="50" Value="20"
+                                            TickFrequency="1" IsSnapToTickEnabled="True"
+                                            ValueChanged="HorizontalDeadzoneSlider_ValueChanged"/>
                                 </StackPanel>
 
                                 <Border Style="{StaticResource SettingDivider}"/>
@@ -576,6 +653,40 @@
 
                         <Border Style="{StaticResource CardStyle}">
                             <StackPanel>
+                                <TextBlock Text="{DynamicResource SectionDirection}" Style="{StaticResource SectionTitle}"/>
+
+                                <Grid Style="{StaticResource SettingRow}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                                        <TextBlock Text="{DynamicResource LabelInvertVertical}" Style="{StaticResource SettingLabel}"/>
+                                        <TextBlock Text="{DynamicResource DescInvertVertical}" Style="{StaticResource SettingDescription}"/>
+                                    </StackPanel>
+                                    <controls:ToggleSwitch x:Name="InvertVerticalToggle" Grid.Column="1" VerticalAlignment="Center"
+                                                          IsOnChanged="InvertVerticalToggle_IsOnChanged"/>
+                                </Grid>
+
+                                <Border Style="{StaticResource SettingDivider}"/>
+
+                                <Grid Style="{StaticResource SettingRow}" Margin="0,0,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                                        <TextBlock Text="{DynamicResource LabelInvertHorizontal}" Style="{StaticResource SettingLabel}"/>
+                                        <TextBlock Text="{DynamicResource DescInvertHorizontal}" Style="{StaticResource SettingDescription}"/>
+                                    </StackPanel>
+                                    <controls:ToggleSwitch x:Name="InvertHorizontalToggle" Grid.Column="1" VerticalAlignment="Center"
+                                                          IsOnChanged="InvertHorizontalToggle_IsOnChanged"/>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource CardStyle}">
+                            <StackPanel>
                                 <TextBlock Text="{DynamicResource SectionReadingMode}" Style="{StaticResource SectionTitle}"/>
 
                                 <StackPanel Margin="0,0,0,16">
@@ -592,7 +703,7 @@
                                             ValueChanged="ReadingSpeedSlider_ValueChanged"/>
                                 </StackPanel>
 
-                                <StackPanel Margin="0,0,0,0">
+                                <StackPanel Margin="0,0,0,14">
                                     <Grid Margin="0,0,0,4">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*"/>
@@ -604,6 +715,21 @@
                                     <Slider x:Name="ReadingMaxSpeedSlider" Minimum="100" Maximum="1000" Value="500"
                                             TickFrequency="50" IsSnapToTickEnabled="True"
                                             ValueChanged="ReadingMaxSpeedSlider_ValueChanged"/>
+                                </StackPanel>
+
+                                <StackPanel Margin="0,0,0,0">
+                                    <Grid Margin="0,0,0,4">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="{DynamicResource LabelReadingStep}" Style="{StaticResource SettingLabel}"/>
+                                        <TextBlock x:Name="ReadingStepValueText" Text="20 px/s" Grid.Column="1" Style="{StaticResource SettingValue}"/>
+                                    </Grid>
+                                    <Slider x:Name="ReadingStepSlider" Minimum="5" Maximum="100" Value="20"
+                                            TickFrequency="5" IsSnapToTickEnabled="True"
+                                            ValueChanged="ReadingStepSlider_ValueChanged"/>
+                                    <TextBlock Text="{DynamicResource DescReadingStep}" Style="{StaticResource SettingDescription}"/>
                                 </StackPanel>
                             </StackPanel>
                         </Border>
@@ -630,7 +756,7 @@
                                 </Grid>
 
                                 <controls:CurvePreview x:Name="CurvePreviewControl" Margin="0,14,0,0"
-                                                       Width="300" Height="180"
+                                                       Width="340" Height="210"
                                                        HorizontalAlignment="Center" Visibility="Visible"/>
 
                                 <StackPanel x:Name="ExponentialParamsPanel" Visibility="Collapsed" Margin="0,14,0,0">
@@ -689,13 +815,28 @@
 
                                 <StackPanel x:Name="CustomCurvePanel" Visibility="Collapsed" Margin="0,14,0,0">
                                     <TextBlock Text="{DynamicResource DescCustomCurve}" Style="{StaticResource SettingDescription}" Margin="0,0,0,10"/>
-                                    <controls:CurveEditor x:Name="CurveEditorControl" Width="300" Height="180"
+                                    <controls:CurveEditor x:Name="CurveEditorControl" Width="340" Height="210"
                                                           HorizontalAlignment="Center"
                                                           CurveChanged="CurveEditorControl_CurveChanged"/>
-                                    <Button Content="{DynamicResource BtnResetCurve}" Style="{StaticResource ModernButton}"
-                                            HorizontalAlignment="Center" Margin="0,12,0,0"
-                                            Click="ResetCurve_Click"/>
+                                    <WrapPanel HorizontalAlignment="Center" Margin="0,12,0,0">
+                                        <Button Content="{DynamicResource CurveShapeSoft}" Tag="Soft"
+                                                Style="{StaticResource ModernButton}" Padding="10,0" Height="30" FontSize="12"
+                                                Margin="0,0,6,6" Click="CurveShapePreset_Click"/>
+                                        <Button Content="{DynamicResource CurveShapeFast}" Tag="Fast"
+                                                Style="{StaticResource ModernButton}" Padding="10,0" Height="30" FontSize="12"
+                                                Margin="0,0,6,6" Click="CurveShapePreset_Click"/>
+                                        <Button Content="{DynamicResource CurveShapePrecise}" Tag="Precise"
+                                                Style="{StaticResource ModernButton}" Padding="10,0" Height="30" FontSize="12"
+                                                Margin="0,0,6,6" Click="CurveShapePreset_Click"/>
+                                        <Button Content="{DynamicResource BtnResetCurve}"
+                                                Style="{StaticResource ModernButton}" Padding="10,0" Height="30" FontSize="12"
+                                                Margin="0,0,6,6" Click="ResetCurve_Click"/>
+                                    </WrapPanel>
                                 </StackPanel>
+
+                                <TextBlock x:Name="CurveProbeText" HorizontalAlignment="Center" TextAlignment="Center"
+                                           FontSize="12" Foreground="{DynamicResource Brush.Accent}"
+                                           Margin="0,12,0,0" TextWrapping="Wrap"/>
                             </StackPanel>
                         </Border>
                     </StackPanel>
@@ -1213,7 +1354,7 @@
                                 <Border Background="{DynamicResource Brush.Control.Background}"
                                         BorderBrush="{DynamicResource Brush.Control.Border}" BorderThickness="1"
                                         CornerRadius="10" Padding="10,3" Margin="0,8,0,0" HorizontalAlignment="Center">
-                                    <TextBlock x:Name="VersionText" Text="Version 1.8.3" FontSize="11"
+                                    <TextBlock x:Name="VersionText" Text="Version 1.9.0" FontSize="11"
                                                Foreground="{DynamicResource Brush.Text.Secondary}" HorizontalAlignment="Center"/>
                                 </Border>
                                 <TextBlock Text="{DynamicResource AppDescription}" FontSize="12.5"

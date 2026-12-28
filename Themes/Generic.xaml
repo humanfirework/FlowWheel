@@ -94,8 +94,9 @@
                             <Setter Property="FontWeight" Value="SemiBold"/>
                         </Trigger>
                         <Trigger Property="IsKeyboardFocused" Value="True">
-                            <Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource Brush.Accent}"/>
-                            <Setter TargetName="bd" Property="BorderThickness" Value="2"/>
+                            <Setter TargetName="bd" Property="Background" Value="{DynamicResource Brush.Hover}"/>
+                            <Setter TargetName="bd" Property="BorderBrush" Value="Transparent"/>
+                            <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}"/>
                         </Trigger>
                         <EventTrigger RoutedEvent="PreviewMouseLeftButtonDown">
                             <BeginStoryboard>
@@ -171,7 +172,8 @@
                             <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}"/>
                         </Trigger>
                         <Trigger Property="IsKeyboardFocused" Value="True">
-                            <Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource Brush.Accent}"/>
+                            <Setter TargetName="bd" Property="Background" Value="{DynamicResource Brush.Hover}"/>
+                            <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -301,8 +303,8 @@
         <Setter Property="Background" Value="{DynamicResource Brush.Card.Background}"/>
         <Setter Property="BorderBrush" Value="{DynamicResource Brush.Card.Border}"/>
         <Setter Property="BorderThickness" Value="1"/>
-        <Setter Property="CornerRadius" Value="8"/>
-        <Setter Property="Padding" Value="22,18,22,20"/>
+        <Setter Property="CornerRadius" Value="12"/>
+        <Setter Property="Padding" Value="24,20,24,22"/>
         <Setter Property="Margin" Value="0,0,0,16"/>
         <Setter Property="SnapsToDevicePixels" Value="True"/>
     </Style>

@@ -260,6 +260,14 @@ namespace FlowWheel.Core
             get => _readingModeMaxSpeed; 
             set => SetField(ref _readingModeMaxSpeed, value); 
         }
+
+        // 阅读模式中每格滚轮调整的速度（px/s）
+        private float _readingModeSpeedStep = 20.0f;
+        public float ReadingModeSpeedStep
+        {
+            get => _readingModeSpeedStep;
+            set => SetField(ref _readingModeSpeedStep, value);
+        }
         
         // 加速度曲线设置
         private AccelerationCurveType _accelerationCurve = AccelerationCurveType.Linear;
@@ -391,6 +399,29 @@ namespace FlowWheel.Core
             get => _breakSpeedLimitMax; 
             set => SetField(ref _breakSpeedLimitMax, value); 
         }
+
+        // 反向拖拽滚动：例如开启垂直反转后，鼠标向下拖动会让页面向上滚动。
+        private bool _invertVerticalScroll = false;
+        public bool InvertVerticalScroll
+        {
+            get => _invertVerticalScroll;
+            set => SetField(ref _invertVerticalScroll, value);
+        }
+
+        private bool _invertHorizontalScroll = false;
+        public bool InvertHorizontalScroll
+        {
+            get => _invertHorizontalScroll;
+            set => SetField(ref _invertHorizontalScroll, value);
+        }
+
+        // 前台窗口处于全屏状态时暂停触发，避免游戏、全屏视频里中键误触。
+        private bool _disableInFullscreen = false;
+        public bool DisableInFullscreen
+        {
+            get => _disableInFullscreen;
+            set => SetField(ref _disableInFullscreen, value);
+        }
         
         private bool _showAdvancedSettings = false;
         public bool ShowAdvancedSettings 
@@ -517,6 +548,7 @@ namespace FlowWheel.Core
                 ? (DelayStartEnabled ? 50 : 0)
                 : Math.Clamp(MiddleClickDelay, 50, 500);
             ReadingModeMaxSpeed = FiniteF(ReadingModeMaxSpeed, 500f, 100f, 1000f);
+            ReadingModeSpeedStep = FiniteF(ReadingModeSpeedStep, 20f, 5f, 100f);
             ReadingModeSpeed = FiniteF(ReadingModeSpeed, 30f, 10f, 200f);
             ReadingModeSpeed = Math.Min(ReadingModeSpeed, ReadingModeMaxSpeed);
             AccelerationExponent = Finite(AccelerationExponent, 1.5, 0.5, 4);

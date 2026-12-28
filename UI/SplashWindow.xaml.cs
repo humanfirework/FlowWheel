@@ -4,7 +4,6 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
-using System.Windows.Shapes;
 
 namespace FlowWheel.UI
 {
@@ -14,6 +13,7 @@ namespace FlowWheel.UI
         private int _progressSteps = 1;
         private const int TotalSteps = 4;
         private bool _loadedAnimationsStarted;
+        private bool _readyShown;
 
         public SplashWindow()
         {
@@ -49,7 +49,7 @@ namespace FlowWheel.UI
             {
                 EasingFunction = ease
             });
-            var entrance = new DoubleAnimation(0.965, 1, TimeSpan.FromMilliseconds(280))
+            var entrance = new DoubleAnimation(0.97, 1, TimeSpan.FromMilliseconds(280))
             {
                 EasingFunction = ease
             };
@@ -60,30 +60,30 @@ namespace FlowWheel.UI
                 EasingFunction = ease
             });
 
-            StartMarkFloat();
+            StartMascotFloat();
             StartScrollCue();
         }
 
-        private void StartMarkFloat()
+        private void StartMascotFloat()
         {
-            // A barely-there 2.5px float gives the brand mark life without looking like a toy.
+            // Gentle 4px hover keeps the illustration alive without bouncing like a toy.
             var bob = new DoubleAnimationUsingKeyFrames
             {
-                Duration = TimeSpan.FromSeconds(2.6),
+                Duration = TimeSpan.FromSeconds(3.2),
                 RepeatBehavior = RepeatBehavior.Forever
             };
             bob.KeyFrames.Add(new EasingDoubleKeyFrame(0, KeyTime.FromTimeSpan(TimeSpan.Zero)));
-            bob.KeyFrames.Add(new EasingDoubleKeyFrame(-2.5, KeyTime.FromTimeSpan(TimeSpan.FromSeconds(1.3)),
+            bob.KeyFrames.Add(new EasingDoubleKeyFrame(-4.5, KeyTime.FromTimeSpan(TimeSpan.FromSeconds(1.6)),
                 new SineEase { EasingMode = EasingMode.EaseInOut }));
-            bob.KeyFrames.Add(new EasingDoubleKeyFrame(0, KeyTime.FromTimeSpan(TimeSpan.FromSeconds(2.6)),
+            bob.KeyFrames.Add(new EasingDoubleKeyFrame(0, KeyTime.FromTimeSpan(TimeSpan.FromSeconds(3.2)),
                 new SineEase { EasingMode = EasingMode.EaseInOut }));
-            MarkFloat.BeginAnimation(TranslateTransform.YProperty, bob);
+            MascotFloat.BeginAnimation(TranslateTransform.YProperty, bob);
         }
 
         private void StartScrollCue()
         {
-            var paths = new[] { CueTop, CueMid, CueBottom };
-            var shifts = new[] { CueTopShift, CueMidShift, CueBottomShift };
+            var paths = new[] { CueTop, CueMid, CueDown };
+            var shifts = new[] { CueTopShift, CueMidShift, CueDownShift };
             for (int i = 0; i < paths.Length; i++)
             {
                 TimeSpan begin = TimeSpan.FromMilliseconds(i * 150);
@@ -93,10 +93,10 @@ namespace FlowWheel.UI
                     BeginTime = begin,
                     RepeatBehavior = RepeatBehavior.Forever
                 };
-                fade.KeyFrames.Add(new DiscreteDoubleKeyFrame(0.22, KeyTime.FromPercent(0)));
+                fade.KeyFrames.Add(new DiscreteDoubleKeyFrame(0.25, KeyTime.FromPercent(0)));
                 fade.KeyFrames.Add(new EasingDoubleKeyFrame(1.0, KeyTime.FromPercent(0.38), new QuadraticEase { EasingMode = EasingMode.EaseOut }));
-                fade.KeyFrames.Add(new EasingDoubleKeyFrame(0.22, KeyTime.FromPercent(0.78), new QuadraticEase { EasingMode = EasingMode.EaseIn }));
-                fade.KeyFrames.Add(new DiscreteDoubleKeyFrame(0.22, KeyTime.FromPercent(1.0)));
+                fade.KeyFrames.Add(new EasingDoubleKeyFrame(0.25, KeyTime.FromPercent(0.78), new QuadraticEase { EasingMode = EasingMode.EaseIn }));
+                fade.KeyFrames.Add(new DiscreteDoubleKeyFrame(0.25, KeyTime.FromPercent(1.0)));
                 paths[i].BeginAnimation(OpacityProperty, fade);
 
                 var move = new DoubleAnimationUsingKeyFrames
@@ -106,7 +106,7 @@ namespace FlowWheel.UI
                     RepeatBehavior = RepeatBehavior.Forever
                 };
                 move.KeyFrames.Add(new DiscreteDoubleKeyFrame(0, KeyTime.FromPercent(0)));
-                move.KeyFrames.Add(new EasingDoubleKeyFrame(2.4, KeyTime.FromPercent(0.38), new QuadraticEase { EasingMode = EasingMode.EaseOut }));
+                move.KeyFrames.Add(new EasingDoubleKeyFrame(1.8, KeyTime.FromPercent(0.38), new QuadraticEase { EasingMode = EasingMode.EaseOut }));
                 move.KeyFrames.Add(new EasingDoubleKeyFrame(0, KeyTime.FromPercent(0.78), new QuadraticEase { EasingMode = EasingMode.EaseIn }));
                 shifts[i].BeginAnimation(TranslateTransform.YProperty, move);
             }
@@ -121,7 +121,7 @@ namespace FlowWheel.UI
                 {
                     // Brief fade/rise so status changes do not hard-swap.
                     var ease = new QuadraticEase { EasingMode = EasingMode.EaseOut };
-                    StatusText.BeginAnimation(OpacityProperty, new DoubleAnimation(0.3, 1, TimeSpan.FromMilliseconds(180))
+                    StatusText.BeginAnimation(OpacityProperty, new DoubleAnimation(0.35, 1, TimeSpan.FromMilliseconds(180))
                     {
                         EasingFunction = ease
                     });
@@ -133,6 +133,36 @@ namespace FlowWheel.UI
             }
             _progressSteps++;
             ApplyProgress(_progressSteps / (double)TotalSteps, animate: true);
+        }
+
+        /// <summary>
+        /// Flips the status row from the animated scroll cue to a drawn check mark, matching the
+        /// calm "ready" beat of an installer/launcher while staying fully automatic.
+        /// </summary>
+        private void ShowReadyState()
+        {
+            if (_readyShown) return;
+            _readyShown = true;
+
+            string ready = FindResource("SplashReady") as string ?? "Ready";
+            StatusText.Text = ready;
+            StatusCue.Visibility = Visibility.Collapsed;
+            StatusCheck.Visibility = Visibility.Visible;
+            StatusCheck.Opacity = 1;
+            ApplyProgress(1.0, animate: true);
+
+            if (!SystemParameters.ClientAreaAnimation) return;
+
+            var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+            var pop = new DoubleAnimation(0.55, 1.0, TimeSpan.FromMilliseconds(220)) { EasingFunction = ease };
+            CheckScale.BeginAnimation(ScaleTransform.ScaleXProperty, pop);
+            CheckScale.BeginAnimation(ScaleTransform.ScaleYProperty, pop);
+            StatusCheck.BeginAnimation(OpacityProperty, new DoubleAnimation(0.2, 1, TimeSpan.FromMilliseconds(180)));
+            StatusText.BeginAnimation(OpacityProperty, new DoubleAnimation(0.35, 1, TimeSpan.FromMilliseconds(200)));
+            StatusShift.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(3, 0, TimeSpan.FromMilliseconds(200))
+            {
+                EasingFunction = ease
+            });
         }
 
         private void ApplyProgress(double ratio, bool animate)
@@ -156,7 +186,7 @@ namespace FlowWheel.UI
         }
 
         /// <summary>
-        /// Fades the splash out before closing so the hand-off does not feel abrupt.
+        /// Shows the ready state for a short beat, then fades the splash out for a calm hand-off.
         /// Falls back to an immediate close when animations are disabled or anything fails.
         /// </summary>
         public async Task CloseSmoothlyAsync()
@@ -169,14 +199,17 @@ namespace FlowWheel.UI
 
             try
             {
+                ShowReadyState();
+                await Task.Delay(200);
+
                 var done = new TaskCompletionSource<bool>();
-                var fade = new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(110))
+                var fade = new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(140))
                 {
                     EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseIn }
                 };
                 fade.Completed += (_, _) => done.TrySetResult(true);
                 RootGrid.BeginAnimation(OpacityProperty, fade);
-                await Task.WhenAny(done.Task, Task.Delay(260));
+                await Task.WhenAny(done.Task, Task.Delay(320));
             }
             catch
             {

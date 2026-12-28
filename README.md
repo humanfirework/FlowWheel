@@ -32,7 +32,7 @@
 | **平滑滚轮与阅读模式** | 普通滚轮可以变成缓出动画；阅读模式按 `Ctrl+Alt+R` 自动持续滚动，滚动滚轮实时调速，适合长文与网页阅读。 |
 | **按应用定制** | 黑名单 / 白名单；可为单个应用开启独立灵敏度与死区；支持多显示器与相邻窗口的同步滚动（实验性）。 |
 | **原生 Fluent 界面** | C# / WPF / .NET 10 构建，使用 [WPF-UI](https://github.com/lepoco/wpfui)，支持 Mica 背景、浅色 / 深色 / 跟随系统、矢量品牌图标与自绘图标体系、完整中文 / English 双语。 |
-| **本地、私密、开源** | 配置全部保存在本机；无账号、无遥测、无使用数据上传；MIT 协议开源，附带 24 组回归检查与自动构建发布流程。 |
+| **本地、私密、开源** | 配置全部保存在本机；无账号、无遥测、无使用数据上传；MIT 协议开源，附带 29 组回归检查与自动构建发布流程。 |
 
 ## 界面预览
 
@@ -45,6 +45,10 @@
 | 配置与诊断 | 关于 FlowWheel |
 | --- | --- |
 | ![配置与诊断](docs/previews/round6-configdiag.png) | ![关于](docs/previews/round6-about.png) |
+
+| 更新界面 · 深色 | 更新界面 · 浅色 |
+| --- | --- |
+| ![更新界面 · 深色](docs/previews/round8-update-dark.png) | ![更新界面 · 浅色](docs/previews/round8-update-light.png) |
 
 <p align="center">
   <img src="docs/previews/splash-redesign.png" alt="启动画面 · 浅色 / 深色" width="92%">
@@ -63,13 +67,14 @@
 - **点击切换（Toggle，默认）**：按一下触发键设置锚点，不必按住按键；移动鼠标即可按方向与距离滚屏，再按一次进入惯性滑动，左 / 右键立即停止。
 - **按住拖拽（Hold）**：按住触发键拖动，松开即带着当前甩动速度进入惯性；修饰键与主键可按任意顺序松开。
 - **8 方向 + 连续向量**：上下左右与斜向都可自然滚动，也可开启轴锁定让横向 / 纵向更稳定；垂直与水平灵敏度、死区可独立设置。
-- **可调手感**：死区、软启动范围、响应时间、轴锁定比例、摩擦、惯性倍率、最大速度；可开启“突破速度限制”进一步提速，也可使用可拖拽控制点的自定义曲线编辑器。
+- **可调手感**：内置 轻柔 / 均衡 / 迅捷 / 精准 四种一键手感预设；可分别设置垂直 / 水平灵敏度与死区、软启动范围、响应时间、轴锁定比例、摩擦、惯性倍率、最大速度；支持分别反转垂直 / 水平拖拽方向，可开启“突破速度限制”进一步提速。
+- **更顺滑的自定义曲线**：自定义曲线采用保形单调三次插值（PCHIP），经过多个控制点时不出现平点或折角；编辑器提供柔和 S / 快速起步 / 精细控制三种形状模板、实时“位移 → 速度输出”读数，右键增删控制点、拖拽实时预览。
 - **防误触**：延时启动（默认关闭）；中键延时不会吞掉普通中键单击。
 
 ### 平滑滚轮与阅读模式
 
 - **平滑滚轮**：把普通滚轮的离散档位转换为 60–300 ms 的缓出动画；默认关闭，空闲时生效。按住 Ctrl / Shift / Alt / Win 时保持原生滚轮行为（缩放、横向滚动等）。
-- **阅读模式**：开启后在设置页按快捷键（默认 `Ctrl+Alt+R`）开始 / 停止持续滚动；阅读时滚动滚轮可实时调整速度，初始速度不会超过设定的最大速度。
+- **阅读模式**：开启后在设置页按快捷键（默认 `Ctrl+Alt+R`）开始 / 停止持续滚动；阅读时滚动滚轮可实时调整速度（步长 5–100 px/s 可调），初始速度不会超过设定的最大速度。
 - **全局开关**：默认 `Ctrl+Alt+S` 可在任意应用前台暂停 / 恢复整个自动滚屏功能，也可从设置或托盘菜单切换。
 
 ### 触发键、快捷键与应用过滤
@@ -77,6 +82,7 @@
 - **鼠标触发键**：`MiddleMouse`、`XButton1`、`XButton2`，支持与 Ctrl / Alt / Shift / Win 组合；全局快捷键同样可以录入鼠标侧键。
 - **键盘触发键**：字母、数字、Space、Enter、Tab、方向键、小键盘、标点以及 F1–F24；可在设置页点“监听”直接录入，也可手动输入。
 - **应用过滤**：黑名单 / 白名单；为应用开启“使用自定义参数”后可单独设置灵敏度与死区；FlowWheel 自己的窗口不会被当作滚动目标。
+- **全屏自动暂停**：可选开启后，当前台窗口覆盖整块显示器（游戏、全屏视频、演示）时自动忽略触发与平滑滚轮，避免误触。
 - **多窗口同步滚动（实验性）**：拖动时将滚轮消息同步到其他显示器或相邻可见窗口；具体应用是否接受该消息取决于目标程序。
 - **高权限目标提示**：目标窗口以管理员运行而 FlowWheel 是普通权限时，会给出提权重启提示。
 
@@ -86,7 +92,7 @@
 - **浅色 / 深色 / 跟随系统**：两套完整主题；侧边栏分组缩进、共享滑动指示条、键盘焦点可见样式。
 - **品牌与启动画面**：共享矢量源 `Core/BrandIconArt.cs` 生成任意 DPI 清晰的应用内 Logo 与 10 帧多尺寸 `app.ico`；启动界面提供轻量品牌动画与滚动箭头提示。
 - **悬浮层小精灵**：原创矢量小精灵与 8 方向宝石罗盘、弹簧推动与过冲反馈、阅读模式 / 拖拽 / 释放表情和状态徽章；支持自定义 PNG / JPG 图标。
-- **配置与诊断**：导出 / 导入 JSON 配置（自动保留 `config.json.bak`）、打开配置目录、查看钩子 / 权限 / 性能模式诊断、复制诊断信息、一键恢复默认设置。
+- **配置与诊断**：导出 / 导入 JSON 配置（自动保留 `config.json.bak`）、打开配置目录、查看钩子 / 权限 / 性能模式诊断、复制诊断信息、一键恢复默认设置。更新界面使用安装器式插画布局与原生 FlowDocument 渲染更新说明，不依赖 WebView2。
 
 ## 快速开始
 
@@ -186,7 +192,7 @@ FlowWheel (C# · WPF · .NET 10)
 ├─ Platform (Core/)       MouseHook · KeyboardHook · NativeMethods · PrivilegeHelper
 ├─ Themes/                Light / Dark 配色与 Fluent 控件样式
 ├─ Resources/Languages/   zh-CN · en-US（键完全对齐）
-├─ tests/FlowWheel.Checks 24 组无头回归检查
+├─ tests/FlowWheel.Checks 29 组无头回归检查
 └─ tools/                 图标生成与 ICO 打包工具
 ```
 
@@ -202,6 +208,7 @@ FlowWheel (C# · WPF · .NET 10)
 - [修改与验证记录](docs/CHANGELOG-UI.md)
 - [性能基线与测试报告](docs/TEST-REPORT-V1.8.2.md)
 - [启动画面重设计](docs/SPLASH-REDESIGN-V1.8.3.md)
+- [v1.9.0 更新说明与验证记录](docs/RELEASE-V1.9.0.md)
 - [第三方许可与致谢](THIRD-PARTY-NOTICES.md)
 
 ## 从源码构建
@@ -218,7 +225,7 @@ dotnet build FlowWheel.csproj -c Debug
 # 开发模式运行
 dotnet run --project FlowWheel.csproj -c Debug
 
-# 运行回归检查（24 组）
+# 运行回归检查（29 组）
 dotnet run --project tests/FlowWheel.Checks/FlowWheel.Checks.csproj -c Debug
 
 # 本地发布自包含单文件（输出到 ./publish）
@@ -258,4 +265,4 @@ dotnet publish FlowWheel.csproj -c Release -r win-x64 --self-contained true `
 
 ## 开源许可
 
-[MIT License](LICENSE)。WPF-UI、Markdig、WebView2 等第三方组件许可见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。
+[MIT License](LICENSE)。WPF-UI、Markdig 等第三方组件许可见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。

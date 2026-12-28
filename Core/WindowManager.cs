@@ -15,6 +15,9 @@ namespace FlowWheel.Core
 
         private readonly Dictionary<uint, (string name, DateTime timestamp)> _pidCache = new();
         private readonly object _cacheLock = new();
+        private IntPtr _fullscreenHwnd;
+        private DateTime _fullscreenCheckedAt = DateTime.MinValue;
+        private bool _fullscreenCached;
 
         public WindowManager()
         {
@@ -135,6 +138,72 @@ namespace FlowWheel.Core
         public bool IsBlacklisted(NativeMethods.POINT pt)
         {
             return CheckProcessState(pt).isBlocked;
+        }
+
+        /// <summary>
+        /// True when the current foreground application window covers its whole monitor
+        /// (exclusive or borderless fullscreen games, fullscreen video, presentations).
+        /// Shell/desktop windows are deliberately ignored so the desktop never counts as fullscreen.
+        /// </summary>
+        public bool IsForegroundFullscreen()
+        {
+            try
+            {
+                IntPtr hwnd = NativeMethods.GetForegroundWindow();
+                if (hwnd == IntPtr.Zero) return false;
+                IntPtr root = NativeMethods.GetAncestor(hwnd, NativeMethods.GA_ROOT);
+                if (root != IntPtr.Zero) hwnd = root;
+
+                var now = DateTime.UtcNow;
+                lock (_cacheLock)
+                {
+                    // Smoothed wheel / hook callbacks can run at high rate; the foreground
+                    // window identity plus a short TTL keeps the Win32 probes off the hot path.
+                    if (hwnd == _fullscreenHwnd && (now - _fullscreenCheckedAt).TotalMilliseconds < 150)
+                        return _fullscreenCached;
+                }
+
+                bool result = ComputeWindowFullscreen(hwnd);
+                lock (_cacheLock)
+                {
+                    _fullscreenHwnd = hwnd;
+                    _fullscreenCheckedAt = now;
+                    _fullscreenCached = result;
+                }
+                return result;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private static bool ComputeWindowFullscreen(IntPtr hwnd)
+        {
+            var className = new StringBuilder(64);
+            if (NativeMethods.GetClassName(hwnd, className, className.Capacity) > 0)
+            {
+                string cls = className.ToString();
+                if (cls == "Progman" || cls == "WorkerW" || cls == "Shell_TrayWnd" || cls == "Shell_SecondaryTrayWnd")
+                    return false;
+            }
+
+            if (!NativeMethods.GetWindowRect(hwnd, out NativeMethods.RECT rect)) return false;
+            IntPtr monitor = NativeMethods.MonitorFromWindow(hwnd, NativeMethods.MONITOR_DEFAULTTONEAREST);
+            if (monitor == IntPtr.Zero) return false;
+
+            var info = new NativeMethods.MONITORINFO
+            {
+                cbSize = Marshal.SizeOf<NativeMethods.MONITORINFO>()
+            };
+            if (!NativeMethods.GetMonitorInfo(monitor, ref info)) return false;
+
+            const int tolerance = 1;
+            NativeMethods.RECT screen = info.rcMonitor;
+            return rect.Left <= screen.Left + tolerance
+                && rect.Top <= screen.Top + tolerance
+                && rect.Right >= screen.Right - tolerance
+                && rect.Bottom >= screen.Bottom - tolerance;
         }
 
         /// <summary>

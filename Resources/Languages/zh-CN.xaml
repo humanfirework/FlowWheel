@@ -240,8 +240,10 @@
     <s:String x:Key="UpdateFailed">检查更新失败：</s:String>
     <s:String x:Key="UpdateCurrentLabel">当前版本：</s:String>
     <s:String x:Key="UpdateNoNotes">暂无更新说明。</s:String>
+    <s:String x:Key="UpdateReadyStatus">新版本已就绪</s:String>
     <s:String x:Key="ErrorTitle">错误</s:String>
-    <s:String x:Key="SplashTagline">全局自动滚屏工具</s:String>
+    <s:String x:Key="SplashTagline">顺滑滚屏，免费且开源</s:String>
+    <s:String x:Key="SplashReady">准备就绪</s:String>
     <s:String x:Key="SplashHint">中键拖拽滚动 · 松手惯性滑行</s:String>
     <s:String x:Key="SplashInitializing">正在初始化</s:String>
     <s:String x:Key="SplashLoadingConfig">正在加载配置…</s:String>
@@ -292,4 +294,32 @@
     <s:String x:Key="SectionReset">恢复默认</s:String>
     <s:String x:Key="DescResetAll">将语言、外观、滚动参数、过滤列表、快捷键与性能模式全部恢复为出厂默认值。</s:String>
     <s:String x:Key="BtnResetEverything">恢复所有默认设置</s:String>
+<s:String x:Key="SectionFeelPresets">快速手感</s:String>
+    <s:String x:Key="DescFeelPresets">不知道从哪调起？先选一个接近的手感预设，再用下面的滑块和曲线细调；方向反转、阅读模式、过滤和热键不会被改动。</s:String>
+    <s:String x:Key="FeelGentle">轻柔</s:String>
+    <s:String x:Key="FeelGentleTip">低灵敏度、较长缓冲和柔和 S 曲线，适合长文阅读与精细浏览。</s:String>
+    <s:String x:Key="FeelBalanced">均衡</s:String>
+    <s:String x:Key="FeelBalancedTip">默认的线性响应，速度与距离成正比，适合大多数场景。</s:String>
+    <s:String x:Key="FeelSwift">迅捷</s:String>
+    <s:String x:Key="FeelSwiftTip">更高灵敏度、快速响应与对数曲线，短距离移动就能快速翻页。</s:String>
+    <s:String x:Key="FeelPrecise">精准</s:String>
+    <s:String x:Key="FeelPreciseTip">更宽死区、更强轴锁定与高摩擦，适合表格、画布和需要停准位置的场景。</s:String>
+    <s:String x:Key="FeelPresetAppliedFormat">已应用「{0}」手感预设，可继续微调。</s:String>
+    <s:String x:Key="LabelIndependentDeadzone">分别设置垂直 / 水平死区</s:String>
+    <s:String x:Key="DescIndependentDeadzone">为两个方向设置不同的起步距离；关闭时共用一个死区。</s:String>
+    <s:String x:Key="LabelVerticalDeadzone">垂直死区</s:String>
+    <s:String x:Key="LabelHorizontalDeadzone">水平死区</s:String>
+    <s:String x:Key="SectionDirection">滚动方向</s:String>
+    <s:String x:Key="LabelInvertVertical">反转垂直拖拽方向</s:String>
+    <s:String x:Key="DescInvertVertical">默认鼠标向下移动 = 页面向下滚动；开启后方向相反。只影响拖拽与惯性，阅读模式始终向下滚动。</s:String>
+    <s:String x:Key="LabelInvertHorizontal">反转水平拖拽方向</s:String>
+    <s:String x:Key="DescInvertHorizontal">默认鼠标向右移动 = 页面向右滚动；开启后方向相反。只影响拖拽与惯性。</s:String>
+    <s:String x:Key="LabelReadingStep">滚轮调速步长</s:String>
+    <s:String x:Key="DescReadingStep">阅读模式中每滚一格鼠标滚轮改变的速度（px/s）。</s:String>
+    <s:String x:Key="LabelDisableFullscreen">全屏应用自动暂停</s:String>
+    <s:String x:Key="DescDisableFullscreen">当前台窗口处于全屏（游戏、全屏视频、演示）时忽略触发与平滑滚轮，避免中键误触；不会停止已开始的滚动。</s:String>
+    <s:String x:Key="CurveShapeSoft">柔和 S</s:String>
+    <s:String x:Key="CurveShapeFast">快速起步</s:String>
+    <s:String x:Key="CurveShapePrecise">精细控制</s:String>
+    <s:String x:Key="CurveProbeFormat">{0:P0} 位移 → {1:P0} 速度输出</s:String>
 </ResourceDictionary>

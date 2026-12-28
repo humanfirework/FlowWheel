@@ -11,6 +11,13 @@ using WpfColor = System.Windows.Media.Color;
 
 namespace FlowWheel.UI.Controls
 {
+    public sealed class CurveProbeEventArgs : EventArgs
+    {
+        public double X { get; }
+        public double Y { get; }
+        public CurveProbeEventArgs(double x, double y) { X = x; Y = y; }
+    }
+
     public class CurveEditor : CurveControlBase
     {
         private readonly List<Ellipse> _controlEllipses = new List<Ellipse>();
@@ -53,6 +60,8 @@ namespace FlowWheel.UI.Controls
         }
 
         public event EventHandler? CurveChanged;
+        /// <summary>Fires while dragging a custom control point with its normalised (input, output).</summary>
+        public event EventHandler<CurveProbeEventArgs>? ProbeChanged;
 
         static CurveEditor()
         {
@@ -293,6 +302,11 @@ namespace FlowWheel.UI.Controls
 
         private void OnEllipseMouseMove(object sender, System.Windows.Input.MouseEventArgs e)
         {
+            UpdateDraggedPoint(e);
+        }
+
+        private void UpdateDraggedPoint(System.Windows.Input.MouseEventArgs e)
+        {
             if (_draggingEllipse == null || _draggingCurveIndex < 0 || _canvas == null || CurvePoints == null)
                 return;
 
@@ -320,6 +334,7 @@ namespace FlowWheel.UI.Controls
             _draggingEllipse.ToolTip = $"({nx:F2}, {ny:F2})";
 
             UpdateCurvePathOnly();
+            ProbeChanged?.Invoke(this, new CurveProbeEventArgs(nx, ny));
         }
 
         private void OnEllipseMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
@@ -372,33 +387,7 @@ namespace FlowWheel.UI.Controls
 
         private void OnCanvasMouseMove(object sender, System.Windows.Input.MouseEventArgs e)
         {
-            if (_draggingEllipse == null || _draggingCurveIndex < 0 || _canvas == null || CurvePoints == null)
-                return;
-
-            var pos = e.GetPosition(_canvas);
-            var (nx, ny) = ToNormalised(pos.X, pos.Y);
-
-            int sortedIdx = GetSortedIndex(_draggingCurveIndex);
-            if (sortedIdx == 0) nx = 0;
-            else if (sortedIdx == CurvePoints.Count - 1) nx = 1;
-
-            if (CurvePoints.Count > 2 && sortedIdx > 0 && sortedIdx < CurvePoints.Count - 1)
-            {
-                var sorted = global::FlowWheel.Core.AccelerationCurve.GetOrCacheSortedPoints(CurvePoints);
-                double minX = sorted[sortedIdx - 1].X + 0.01;
-                double maxX = sorted[sortedIdx + 1].X - 0.01;
-                nx = Math.Clamp(nx, minX, maxX);
-            }
-
-            CurvePoints[_draggingCurveIndex] = new CustomCurvePoint(nx, ny);
-
-            var (ecx, ecy) = ToCanvas(nx, ny);
-            double r = _draggingEllipse.Width / 2;
-            Canvas.SetLeft(_draggingEllipse, ecx - r);
-            Canvas.SetTop(_draggingEllipse, ecy - r);
-            _draggingEllipse.ToolTip = $"({nx:F2}, {ny:F2})";
-
-            UpdateCurvePathOnly();
+            UpdateDraggedPoint(e);
         }
 
         private void OnCanvasLeftButtonUp(object sender, MouseButtonEventArgs e)
@@ -493,8 +482,9 @@ namespace FlowWheel.UI.Controls
             else
                 CurvePoints.Clear();
 
-            CurvePoints.Add(new CustomCurvePoint(0.0, 0.0));
-            CurvePoints.Add(new CustomCurvePoint(1.0, 1.0));
+            foreach (var point in new AppConfig().CustomCurvePoints)
+                CurvePoints.Add(new CustomCurvePoint(point.X, point.Y));
+            global::FlowWheel.Core.AccelerationCurve.InvalidateCache();
 
             Redraw();
             CurveChanged?.Invoke(this, EventArgs.Empty);

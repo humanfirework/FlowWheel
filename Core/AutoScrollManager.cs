@@ -275,6 +275,9 @@ namespace FlowWheel.Core
                 }
                 if (isKeyDown && CheckModifiers())
                 {
+                    if (!_isActive && _engine != null && _engine.CurrentState != ScrollState.ReadingMode
+                        && ConfigManager.Current.DisableInFullscreen && _windowManager != null && _windowManager.IsForegroundFullscreen())
+                        return;
                     if (!_isActive && _windowManager != null && _engine != null && _engine.CurrentState != ScrollState.ReadingMode)
                     {
                         NativeMethods.POINT checkPoint;
@@ -316,6 +319,8 @@ namespace FlowWheel.Core
         {
             NativeMethods.POINT pt;
             NativeMethods.GetCursorPos(out pt);
+            if (_engine.CurrentState != ScrollState.ReadingMode && ConfigManager.Current.DisableInFullscreen
+                && _windowManager.IsForegroundFullscreen()) return;
             var (isBlocked, _) = _windowManager.CheckProcessState(pt);
             if (isBlocked) return;
             if (_engine.CurrentState == ScrollState.ReadingMode)
@@ -485,7 +490,8 @@ namespace FlowWheel.Core
             if (e.Message == NativeMethods.WM_MOUSEWHEEL && _engine.CurrentState == ScrollState.ReadingMode)
             {
                 float delta = e.MouseData;
-                _engine.AdjustReadingSpeed((delta / 120.0f) * 20.0f);
+                float step = ConfigManager.Current.ReadingModeSpeedStep;
+                _engine.AdjustReadingSpeed((delta / 120.0f) * step);
                 Application.Current.Dispatcher.InvokeAsync(() =>
                 {
                     _overlay?.UpdateReadingSpeed(_engine.GetCurrentReadingSpeed());
@@ -504,6 +510,7 @@ namespace FlowWheel.Core
                     && !NativeMethods.IsShiftPressed()
                     && !NativeMethods.IsAltPressed()
                     && !NativeMethods.IsWinPressed()
+                    && !(ConfigManager.Current.DisableInFullscreen && _windowManager.IsForegroundFullscreen())
                     && !_windowManager.CheckProcessState(e.Point).isBlocked;
 
                 if (intercept)
@@ -564,6 +571,11 @@ namespace FlowWheel.Core
                     e.Handled = true;
                     return;
                 }
+
+                // Idle trigger inside a fullscreen game/video: pass through untouched when
+                // the user enabled auto-disable for fullscreen apps.
+                if (ConfigManager.Current.DisableInFullscreen && _windowManager != null && _windowManager.IsForegroundFullscreen())
+                    return;
 
                 // Blacklisted app and idle session: do not consume the click or start the
                 // delay timer. Otherwise blacklist entries cannot middle-click at all.

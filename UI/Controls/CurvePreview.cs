@@ -130,7 +130,6 @@ namespace FlowWheel.UI.Controls
             ClearCanvasElements();
             DrawGrid();
             DrawCurve();
-            DrawAxisLabels(pw, ph);
         }
 
         private void DrawCurve()
@@ -187,34 +186,6 @@ namespace FlowWheel.UI.Controls
                     : global::FlowWheel.Core.AccelerationCurve.ApplyCurve(t, AccelerationCurveType.Linear, config),
                 _ => t
             };
-        }
-
-        private void DrawAxisLabels(double pw, double ph)
-        {
-            if (_canvas == null) return;
-            var labelBrush = GetLabelBrush();
-
-            var xLabel = new TextBlock
-            {
-                Text = "Input",
-                FontSize = 9,
-                Foreground = labelBrush,
-                Opacity = 0.7
-            };
-            Canvas.SetLeft(xLabel, AxisMarginLeft + pw / 2 - 12);
-            Canvas.SetTop(xLabel, AxisMarginTop + ph + 4);
-            AddCanvasElement(xLabel);
-
-            var yLabel = new TextBlock
-            {
-                Text = "Output",
-                FontSize = 9,
-                Foreground = labelBrush,
-                Opacity = 0.7
-            };
-            Canvas.SetLeft(yLabel, 3);
-            Canvas.SetTop(yLabel, AxisMarginTop - 2);
-            AddCanvasElement(yLabel);
         }
 
         private AppConfig CreateTempConfig()

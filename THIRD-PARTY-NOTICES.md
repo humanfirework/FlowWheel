@@ -2,7 +2,7 @@
 
 ## WPF-UI 4.3.0
 
-FlowWheel uses [WPF-UI](https://github.com/lepoco/wpfui) for its Fluent window chrome, title bar, backdrop and theme resources. It is an independent library and is not affiliated with FlowWheel.
+FlowWheel uses [WPF-UI](https://github.com/lepoco/wpfui) for its Fluent window chrome, title bar, backdrop and theme resources, and [Markdig](https://github.com/xoofx/markdig) for parsing release-note Markdown into native WPF FlowDocument blocks. They are independent libraries and are not affiliated with FlowWheel.
 
 ```text
 MIT License

@@ -56,6 +56,7 @@ namespace FlowWheel.UI.Controls
 
         protected virtual void OnUnloaded(object sender, RoutedEventArgs e)
         {
+            _isLoaded = false;
             _resizeDebounceTimer?.Stop();
             if (_themeChangeHandlerAdded)
             {

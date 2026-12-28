@@ -80,7 +80,23 @@ namespace FlowWheel.UI
             SetupNavigation();
             SetupDarkMode();
             SetupWindowAnimations();
-            Loaded += (_, _) => MoveNavigationIndicator(false);
+            Loaded += (_, _) =>
+            {
+                MoveNavigationIndicator(false);
+                // WPF focuses the first focusable control (the active nav item) on activation,
+                // which paints a bright keyboard-focus ring on a fresh mouse-opened window.
+                // Move focus off it until the user actually tabs; keyboard navigation still
+                // shows the same visible focus style.
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    try
+                    {
+                        System.Windows.Input.Keyboard.ClearFocus();
+                        System.Windows.Input.FocusManager.SetFocusedElement(this, null);
+                    }
+                    catch { }
+                }), DispatcherPriority.Input);
+            };
             PreviewKeyDown += OnWindowPreviewKeyDown;
             CheckUpdateOnStartup();
         }
@@ -127,6 +143,10 @@ namespace FlowWheel.UI
         {
             SpeedSlider.Value = ConfigManager.Current.Sensitivity;
             DeadzoneSlider.Value = ConfigManager.Current.Deadzone;
+            IndependentDeadzoneToggle.IsOn = ConfigManager.Current.UseIndependentDeadzone;
+            VerticalDeadzoneSlider.Value = ConfigManager.Current.DeadzoneVertical;
+            HorizontalDeadzoneSlider.Value = ConfigManager.Current.DeadzoneHorizontal;
+            UpdateDeadzonePanelVisibility();
             
             // 独立灵敏度设置
             IndependentSensitivityToggle.IsOn = ConfigManager.Current.UseIndependentSensitivity;
@@ -137,6 +157,11 @@ namespace FlowWheel.UI
             // 阅读模式设置
             ReadingSpeedSlider.Value = ConfigManager.Current.ReadingModeSpeed;
             ReadingMaxSpeedSlider.Value = ConfigManager.Current.ReadingModeMaxSpeed;
+            ReadingStepSlider.Value = ConfigManager.Current.ReadingModeSpeedStep;
+
+            // 方向反转
+            InvertVerticalToggle.IsOn = ConfigManager.Current.InvertVerticalScroll;
+            InvertHorizontalToggle.IsOn = ConfigManager.Current.InvertHorizontalScroll;
 
             // 平滑滚轮设置
             SmoothWheelToggle.IsOn = ConfigManager.Current.SmoothWheelEnabled;
@@ -215,6 +240,8 @@ namespace FlowWheel.UI
             UpdateTrayStatusText();
             SyncToggle.IsOn = ConfigManager.Current.IsSyncScrollEnabled;
             ReadingModeToggle.IsOn = ConfigManager.Current.IsReadingModeEnabled;
+            FullscreenDisableToggle.IsOn = ConfigManager.Current.DisableInFullscreen;
+            if (FeelPresetStatusText != null) FeelPresetStatusText.Text = "";
             
             _isUpdatingHotkeyInput = true;
             ReadingModeHotkeyInput.Text = ConfigManager.Current.ReadingModeHotkey;
@@ -283,11 +310,14 @@ namespace FlowWheel.UI
             var c = ConfigManager.Current;
             SpeedValueText.Text = $"{c.Sensitivity:F1}x";
             DeadzoneValueText.Text = $"{c.Deadzone}px";
+            VerticalDeadzoneValueText.Text = $"{c.DeadzoneVertical}px";
+            HorizontalDeadzoneValueText.Text = $"{c.DeadzoneHorizontal}px";
             IndependentSensitivityToggle.IsOn = c.UseIndependentSensitivity;
             VerticalSpeedValueText.Text = $"{c.SensitivityVertical:F1}x";
             HorizontalSpeedValueText.Text = $"{c.SensitivityHorizontal:F1}x";
             ReadingSpeedValueText.Text = $"{(int)c.ReadingModeSpeed} px/s";
             ReadingMaxSpeedValueText.Text = $"{(int)c.ReadingModeMaxSpeed} px/s";
+            ReadingStepValueText.Text = $"{(int)c.ReadingModeSpeedStep} px/s";
             SmoothWheelDurationValueText.Text = $"{c.SmoothWheelDuration}ms";
             ExponentValueText.Text = $"{c.AccelerationExponent:F1}";
             LogBaseValueText.Text = $"{c.AccelerationLogBase:F1}";
@@ -304,8 +334,10 @@ namespace FlowWheel.UI
             MiddleClickDelayValueText.Text = $"{c.MiddleClickDelay}ms";
             IconSizeValueText.Text = $"{c.IconSize}px";
             UpdateSensitivityPanelVisibility();
+            UpdateDeadzonePanelVisibility();
             UpdateAdvancedParamsVisibility();
             UpdateCurveParamsVisibility();
+            UpdateCurveProbe();
             UpdateDelayStatusText();
             UpdateTrayStatusText();
             UpdatePerformanceHintText();
@@ -396,6 +428,9 @@ namespace FlowWheel.UI
 
         private void SetupEventHandlers()
         {
+            if (CurveEditorControl != null)
+                CurveEditorControl.ProbeChanged += (s, e) => UpdateCurveProbe(e.X, e.Y);
+
             EnableToggle.IsOnChanged += (s, e) => 
             {
                 if (_isInitializing) return;
@@ -685,8 +720,11 @@ namespace FlowWheel.UI
                 (DarkModeToggle, "LabelDarkMode"), (FollowSystemToggle, "LabelFollowSystemTheme"),
                 (EnableToggle, "CheckEnable"), (StartupToggle, "CheckStartup"), (HideTrayIconToggle, "LabelHideTrayIcon"),
                 (SyncToggle, "CheckSyncScroll"), (ReadingModeToggle, "CheckReadingMode"),
+                (FullscreenDisableToggle, "LabelDisableFullscreen"),
                 (SmoothWheelToggle, "LabelSmoothWheel"), (DelayStartToggle, "LabelDelayStart"),
                 (IndependentSensitivityToggle, "LabelIndependentSensitivity"), (BreakSpeedLimitToggle, "LabelBreakSpeedLimit"),
+                (IndependentDeadzoneToggle, "LabelIndependentDeadzone"),
+                (InvertVerticalToggle, "LabelInvertVertical"), (InvertHorizontalToggle, "LabelInvertHorizontal"),
                 (AdvancedSettingsToggle, "AdvancedToggleTitle"), (ProfileCustomToggle, "LabelProfileCustom"),
                 (AppStatusToggle, "LabelAppStatus"),
                 (LanguageCombo, "LabelDisplayLanguage"), (PerformanceModeCombo, "LabelPerformanceMode"),
@@ -694,7 +732,9 @@ namespace FlowWheel.UI
                 (MiddleClickDelaySlider, "LabelDelayValue"), (SpeedSlider, "LabelScrollSpeed"),
                 (VerticalSpeedSlider, "LabelVerticalSpeed"), (HorizontalSpeedSlider, "LabelHorizontalSpeed"),
                 (DeadzoneSlider, "LabelDeadzone"), (BreakSpeedMaxSlider, "LabelBreakSpeedMax"),
+                (VerticalDeadzoneSlider, "LabelVerticalDeadzone"), (HorizontalDeadzoneSlider, "LabelHorizontalDeadzone"),
                 (ReadingSpeedSlider, "LabelReadingSpeed"), (ReadingMaxSpeedSlider, "LabelReadingMaxSpeed"),
+                (ReadingStepSlider, "LabelReadingStep"),
                 (ExponentSlider, "LabelExponent"), (LogBaseSlider, "LabelLogBase"),
                 (SigmoidMidpointSlider, "LabelSigmoidMidpoint"), (SigmoidSteepnessSlider, "LabelSigmoidSteepness"),
                 (FrictionSlider, "LabelFriction"), (InertiaSlider, "LabelInertia"),
@@ -717,6 +757,7 @@ namespace FlowWheel.UI
             UpdateTrayStatusText();
             UpdateDelayStatusText();
             UpdatePerformanceHintText();
+            UpdateCurveProbe();
             if (RadioWhitelist?.IsChecked == true)
                 FilterModeHelpText.Text = FindResource("FilterWhitelistHelp") as string ?? string.Empty;
             else
@@ -1819,6 +1860,43 @@ namespace FlowWheel.UI
             SpeedSlider.Visibility = useIndependent ? Visibility.Collapsed : Visibility.Visible;
             IndependentSensitivityPanel.Visibility = useIndependent ? Visibility.Visible : Visibility.Collapsed;
         }
+
+        private void IndependentDeadzoneToggle_IsOnChanged(object sender, RoutedPropertyChangedEventArgs<bool> e)
+        {
+            if (_isInitializing) return;
+            bool useIndependent = IndependentDeadzoneToggle.IsOn;
+            ConfigManager.Current.UseIndependentDeadzone = useIndependent;
+            if (_engine != null) _engine.UseIndependentDeadzone = useIndependent;
+            UpdateDeadzonePanelVisibility();
+            ConfigManager.Save();
+        }
+
+        private void UpdateDeadzonePanelVisibility()
+        {
+            bool useIndependent = IndependentDeadzoneToggle.IsOn;
+            UnifiedDeadzonePanel.Visibility = useIndependent ? Visibility.Collapsed : Visibility.Visible;
+            IndependentDeadzonePanel.Visibility = useIndependent ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        private void VerticalDeadzoneSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+        {
+            if (_isInitializing) return;
+            int value = (int)e.NewValue;
+            ConfigManager.Current.DeadzoneVertical = value;
+            if (_engine != null) _engine.DeadzoneVertical = value;
+            if (VerticalDeadzoneValueText != null) VerticalDeadzoneValueText.Text = $"{value}px";
+            ConfigManager.DebouncedSave();
+        }
+
+        private void HorizontalDeadzoneSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+        {
+            if (_isInitializing) return;
+            int value = (int)e.NewValue;
+            ConfigManager.Current.DeadzoneHorizontal = value;
+            if (_engine != null) _engine.DeadzoneHorizontal = value;
+            if (HorizontalDeadzoneValueText != null) HorizontalDeadzoneValueText.Text = $"{value}px";
+            ConfigManager.DebouncedSave();
+        }
         
         private void VerticalSpeedSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
         {
@@ -1857,7 +1935,49 @@ namespace FlowWheel.UI
             ConfigManager.Current.ReadingModeMaxSpeed = value;
             if (_engine != null) _engine.ReadingModeMaxSpeed = value;
             if (ReadingMaxSpeedValueText != null) ReadingMaxSpeedValueText.Text = $"{(int)value} px/s";
+            // Keep the initial reading speed inside the new limit; otherwise config and
+            // the slider could keep showing a value the engine silently clamps at start.
+            if (ConfigManager.Current.ReadingModeSpeed > value)
+            {
+                ConfigManager.Current.ReadingModeSpeed = value;
+                if (_engine != null) _engine.ReadingModeSpeed = value;
+                if (ReadingSpeedSlider != null && Math.Abs(ReadingSpeedSlider.Value - value) > 0.01)
+                    ReadingSpeedSlider.Value = value;
+                if (ReadingSpeedValueText != null) ReadingSpeedValueText.Text = $"{(int)value} px/s";
+            }
             ConfigManager.DebouncedSave();
+        }
+
+        private void ReadingStepSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+        {
+            if (_isInitializing) return;
+            float value = (float)e.NewValue;
+            ConfigManager.Current.ReadingModeSpeedStep = value;
+            if (ReadingStepValueText != null) ReadingStepValueText.Text = $"{(int)value} px/s";
+            ConfigManager.DebouncedSave();
+        }
+
+        private void FullscreenDisableToggle_IsOnChanged(object sender, RoutedPropertyChangedEventArgs<bool> e)
+        {
+            if (_isInitializing) return;
+            ConfigManager.Current.DisableInFullscreen = e.NewValue;
+            ConfigManager.Save();
+        }
+
+        private void InvertVerticalToggle_IsOnChanged(object sender, RoutedPropertyChangedEventArgs<bool> e)
+        {
+            if (_isInitializing) return;
+            ConfigManager.Current.InvertVerticalScroll = e.NewValue;
+            if (_engine != null) _engine.InvertVerticalScroll = e.NewValue;
+            ConfigManager.Save();
+        }
+
+        private void InvertHorizontalToggle_IsOnChanged(object sender, RoutedPropertyChangedEventArgs<bool> e)
+        {
+            if (_isInitializing) return;
+            ConfigManager.Current.InvertHorizontalScroll = e.NewValue;
+            if (_engine != null) _engine.InvertHorizontalScroll = e.NewValue;
+            ConfigManager.Save();
         }
 
         private void SmoothWheelToggle_IsOnChanged(object sender, RoutedPropertyChangedEventArgs<bool> e)
@@ -1904,6 +2024,7 @@ namespace FlowWheel.UI
                     }
 
                     UpdateCurveParamsVisibility();
+                    UpdateCurveProbe();
                     ConfigManager.Save();
                 }
             }
@@ -1931,6 +2052,7 @@ namespace FlowWheel.UI
             ConfigManager.Current.AccelerationExponent = value;
             if (ExponentValueText != null) ExponentValueText.Text = $"{value:F1}";
             if (CurvePreviewControl != null) CurvePreviewControl.Exponent = value;
+            UpdateCurveProbe();
             ConfigManager.DebouncedSave();
         }
 
@@ -1941,6 +2063,7 @@ namespace FlowWheel.UI
             ConfigManager.Current.AccelerationLogBase = value;
             if (LogBaseValueText != null) LogBaseValueText.Text = $"{value:F1}";
             if (CurvePreviewControl != null) CurvePreviewControl.LogBase = value;
+            UpdateCurveProbe();
             ConfigManager.DebouncedSave();
         }
 
@@ -1951,6 +2074,7 @@ namespace FlowWheel.UI
             ConfigManager.Current.SigmoidMidpoint = value;
             if (SigmoidMidpointValueText != null) SigmoidMidpointValueText.Text = $"{value:F2}";
             if (CurvePreviewControl != null) CurvePreviewControl.SigmoidMidpoint = value;
+            UpdateCurveProbe();
             ConfigManager.DebouncedSave();
         }
 
@@ -1961,6 +2085,7 @@ namespace FlowWheel.UI
             ConfigManager.Current.SigmoidSteepness = value;
             if (SigmoidSteepnessValueText != null) SigmoidSteepnessValueText.Text = $"{value:F1}";
             if (CurvePreviewControl != null) CurvePreviewControl.SigmoidSteepness = value;
+            UpdateCurveProbe();
             ConfigManager.DebouncedSave();
         }
 
@@ -1971,6 +2096,7 @@ namespace FlowWheel.UI
             {
                 ConfigManager.Current.CustomCurvePoints = CurveEditorControl.CurvePoints;
                 if (CurvePreviewControl != null) CurvePreviewControl.CustomPoints = CurveEditorControl.CurvePoints;
+                UpdateCurveProbe();
                 ConfigManager.DebouncedSave();
             }
         }
@@ -1978,6 +2104,75 @@ namespace FlowWheel.UI
         private void ResetCurve_Click(object sender, RoutedEventArgs e)
         {
             CurveEditorControl?.ResetToDefault();
+        }
+
+        private void CurveShapePreset_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button button || button.Tag is not string key) return;
+            var points = key switch
+            {
+                "Soft" => new List<CustomCurvePoint>
+                {
+                    new(0.0, 0.0), new(0.25, 0.08), new(0.5, 0.38), new(0.75, 0.78), new(1.0, 1.0)
+                },
+                "Fast" => new List<CustomCurvePoint>
+                {
+                    new(0.0, 0.0), new(0.15, 0.35), new(0.35, 0.68), new(0.6, 0.88), new(1.0, 1.0)
+                },
+                "Precise" => new List<CustomCurvePoint>
+                {
+                    new(0.0, 0.0), new(0.3, 0.08), new(0.6, 0.28), new(0.85, 0.68), new(1.0, 1.0)
+                },
+                _ => new AppConfig().CustomCurvePoints
+            };
+
+            ConfigManager.Current.CustomCurvePoints = points;
+            if (CurveEditorControl != null)
+            {
+                CurveEditorControl.CurveType = AccelerationCurveType.Custom;
+                CurveEditorControl.CurvePoints = new List<CustomCurvePoint>(ConfigManager.Current.CustomCurvePoints);
+                CurveEditorControl.Config = ConfigManager.Current;
+            }
+            if (CurvePreviewControl != null)
+                CurvePreviewControl.CustomPoints = ConfigManager.Current.CustomCurvePoints;
+
+            UpdateCurveProbe();
+            ConfigManager.Save();
+        }
+
+        private void UpdateCurveProbe(double x = 0.5, double? output = null)
+        {
+            if (CurveProbeText == null) return;
+            var config = ConfigManager.Current;
+            double input = Math.Clamp(x, 0.0, 1.0);
+            double value = output ?? AccelerationCurve.ApplyCurve(input, config.AccelerationCurve, config);
+            string format = L("CurveProbeFormat", "{0:P0} 位移 → {1:P0} 速度输出");
+            CurveProbeText.Text = string.Format(format, input, Math.Clamp(value, 0.0, 1.0));
+        }
+
+        private void FeelPreset_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button button || button.Tag is not string key) return;
+            if (!Enum.TryParse<FeelPreset>(key, out var preset)) return;
+
+            _isInitializing = true;
+            try
+            {
+                FeelPresetCatalog.Apply(ConfigManager.Current, preset);
+                if (_engine != null) _engine.ApplyConfig(ConfigManager.Current);
+                ApplyConfigToControls();
+                RefreshCurveControls();
+            }
+            finally
+            {
+                _isInitializing = false;
+            }
+            ConfigManager.Save();
+
+            string presetName = L("Feel" + preset, preset.ToString());
+            string format = L("FeelPresetAppliedFormat", "已应用「{0}」手感预设，可继续微调。");
+            if (FeelPresetStatusText != null)
+                FeelPresetStatusText.Text = string.Format(format, presetName);
         }
         
         private void FrictionSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
@@ -2512,6 +2707,7 @@ namespace FlowWheel.UI
                 CurvePreviewControl.SigmoidSteepness = ConfigManager.Current.SigmoidSteepness;
                 CurvePreviewControl.InvalidateVisual();
             }
+            UpdateCurveProbe();
         }
 
         private bool _isRevertingStartupToggle;

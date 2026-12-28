@@ -104,6 +104,8 @@ namespace FlowWheel.Core
         public double MaxScrollSpeed { get; set; } = 1500.0;
         public bool BreakSpeedLimit { get; set; } = false;
         public double BreakSpeedLimitMax { get; set; } = 5000.0;
+        public bool InvertVerticalScroll { get; set; } = false;
+        public bool InvertHorizontalScroll { get; set; } = false;
         
         // 加速度曲线
         public AccelerationCurveType CurveType { get; set; } = AccelerationCurveType.Linear;
@@ -138,6 +140,8 @@ namespace FlowWheel.Core
             MaxScrollSpeed = config.MaxScrollSpeed;
             BreakSpeedLimit = config.BreakSpeedLimit;
             BreakSpeedLimitMax = config.BreakSpeedLimitMax;
+            InvertVerticalScroll = config.InvertVerticalScroll;
+            InvertHorizontalScroll = config.InvertHorizontalScroll;
             
             CurveType = config.AccelerationCurve;
             ReadingModeSpeed = config.ReadingModeSpeed;
@@ -389,11 +393,16 @@ namespace FlowWheel.Core
 
                 // Same sign convention as CalculateSpeed(): moving the cursor down
                 // (dy > 0) scrolls with a negative delta, moving right scrolls positive.
+                // Direction inversion must flip inertia too, otherwise a flick releases backwards.
                 double vSpeed = SpeedFrom(vy, GetVerticalSensitivity());
-                _currentSpeed = vy > 0 ? -vSpeed : vSpeed;
+                double vDirection = vy > 0 ? -1.0 : 1.0;
+                if (InvertVerticalScroll) vDirection = -vDirection;
+                _currentSpeed = vDirection * vSpeed;
 
                 double hSpeed = SpeedFrom(vx, GetHorizontalSensitivity());
-                _currentHSpeed = vx > 0 ? hSpeed : -hSpeed;
+                double hDirection = vx > 0 ? 1.0 : -1.0;
+                if (InvertHorizontalScroll) hDirection = -hDirection;
+                _currentHSpeed = hDirection * hSpeed;
 
                 if (Math.Abs(_currentSpeed) > 15 || Math.Abs(_currentHSpeed) > 15)
                 {
@@ -559,14 +568,9 @@ namespace FlowWheel.Core
                     rawSpeed *= t;
                 }
 
-                if (dy > 0)
-                {
-                    _currentSpeed = -rawSpeed;
-                }
-                else
-                {
-                    _currentSpeed = rawSpeed;
-                }
+                double verticalDirection = dy > 0 ? -1.0 : 1.0;
+                if (InvertVerticalScroll) verticalDirection = -verticalDirection;
+                _currentSpeed = verticalDirection * rawSpeed;
             }
 
             // Horizontal
@@ -593,14 +597,9 @@ namespace FlowWheel.Core
                     rawHSpeed *= t;
                 }
 
-                if (dx > 0)
-                {
-                    _currentHSpeed = rawHSpeed; 
-                }
-                else
-                {
-                    _currentHSpeed = -rawHSpeed;
-                }
+                double horizontalDirection = dx > 0 ? 1.0 : -1.0;
+                if (InvertHorizontalScroll) horizontalDirection = -horizontalDirection;
+                _currentHSpeed = horizontalDirection * rawHSpeed;
             }
 
             if (AxisLockRatio > 1.0 && distX >= hDeadzone && distY >= vDeadzone)

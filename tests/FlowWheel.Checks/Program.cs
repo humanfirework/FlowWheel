@@ -47,6 +47,11 @@ internal static class Program
                 Run("performance modes map to tick, overlay and smooth-wheel rates", PerformanceModes);
                 Run("config export/import round-trip, backup, malformed input and reset", ConfigBackupRoundTrip);
                 Run("vector brand mark renders at 76px and 34px with crisp opaque artwork", BrandMarkVector);
+                Run("monotone cubic custom curve stays smooth, exact and monotone", CurvePchip);
+                Run("feel presets tune the engine without touching unrelated settings", FeelPresetsWork);
+                Run("direction inversion flips drag output while preserving axis lock", InvertedEngineDirections);
+                Run("new reading/fullscreen settings normalize and survive import", NewConfigFields);
+                Run("update notes render into a native FlowDocument safely", UpdateNotesFlowDocument);
                 Console.WriteLine($"CHECKS_OK: {_passed} groups passed.");
             }
             catch (Exception ex)
@@ -262,8 +267,8 @@ internal static class Program
             Expect(ok == expected, $"unexpected parse result for '{tag}'");
             return ok ? (Version)args[1]! : new Version(0, 0);
         }
-        var stable = Parse("v1.8.3", true);
-        Expect(stable.Major == 1 && stable.Minor == 8 && stable.Build == 3, "stable version parsed incorrectly");
+        var stable = Parse("v1.9.0", true);
+        Expect(stable.Major == 1 && stable.Minor == 9 && stable.Build == 0, "stable version parsed incorrectly");
         var pre = Parse("V1.9.0-beta.2", true);
         Expect(pre.Major == 1 && pre.Minor == 9 && pre.Build == 0, "prerelease suffix was not stripped");
         Expect(Parse("not-a-version", false) == new Version(0, 0), "invalid tag accepted");
@@ -667,6 +672,178 @@ internal static class Program
         Expect(ConfigManager.ResetAllToDefaults(out error), "reset failed: " + error);
         Expect(Math.Abs(ConfigManager.Current.Sensitivity - 0.8f) < 0.001f && ConfigManager.Current.PerformanceMode == PerformanceMode.Balanced, "reset did not restore defaults");
         Expect(File.Exists(path + ".bak"), "reset did not keep a recovery backup");
+    }
+
+    private static void CurvePchip()
+    {
+        var points = new List<CustomCurvePoint>
+        {
+            new(0, 0), new(0.2, 0.05), new(0.5, 0.35), new(0.8, 0.8), new(1, 1)
+        };
+        double previous = -1;
+        for (int i = 0; i <= 200; i++)
+        {
+            double y = AccelerationCurve.ApplyCurveWithPoints(i / 200.0, points);
+            Expect(double.IsFinite(y) && y >= 0 && y <= 1, "monotone curve left [0,1]");
+            Expect(y >= previous - 1e-9, "monotone control points produced decreasing output");
+            previous = y;
+        }
+        foreach (var p in points)
+            Expect(Math.Abs(AccelerationCurve.ApplyCurveWithPoints(p.X, points) - p.Y) < 1e-9, "curve misses a control point");
+
+        // Old per-segment smoothstep flattened every control point (zero slope); PCHIP must keep moving.
+        double nearMid = AccelerationCurve.ApplyCurveWithPoints(0.51, points) - AccelerationCurve.ApplyCurveWithPoints(0.50, points);
+        Expect(nearMid > 0.008, $"custom curve still has a flat spot at a control point ({nearMid:F5})");
+        double leftKink = AccelerationCurve.ApplyCurveWithPoints(0.5001, points) - AccelerationCurve.ApplyCurveWithPoints(0.5, points);
+        double rightKink = AccelerationCurve.ApplyCurveWithPoints(0.5, points) - AccelerationCurve.ApplyCurveWithPoints(0.4999, points);
+        Expect(Math.Abs(leftKink - rightKink) < 5e-4, "curve tangent jumps at a control point");
+
+        Expect(Math.Abs(AccelerationCurve.ApplyCurveWithPoints(0.3, new List<CustomCurvePoint> { new(0, 0), new(1, 1) }) - 0.3) < 1e-9,
+            "two-point custom curve should stay linear");
+        var wavy = new List<CustomCurvePoint> { new(0, 0), new(0.3, 0.9), new(0.6, 0.1), new(1, 1) };
+        for (int i = 0; i <= 100; i++)
+        {
+            double y = AccelerationCurve.ApplyCurveWithPoints(i / 100.0, wavy);
+            Expect(double.IsFinite(y) && y >= 0 && y <= 1, "non-monotonic curve produced an invalid value");
+        }
+    }
+
+    private static void FeelPresetsWork()
+    {
+        var presets = new[]
+        {
+            (FeelPreset.Gentle, 0.6f, AccelerationCurveType.Sigmoid, 4.5),
+            (FeelPreset.Balanced, 0.8f, AccelerationCurveType.Linear, 5.0),
+            (FeelPreset.Swift, 1.2f, AccelerationCurveType.Logarithmic, 6.5),
+            (FeelPreset.Precise, 0.7f, AccelerationCurveType.Sigmoid, 7.5)
+        };
+        foreach (var (preset, sensitivity, curve, friction) in presets)
+        {
+            var config = new AppConfig
+            {
+                Language = "zh-CN",
+                InvertVerticalScroll = true,
+                InvertHorizontalScroll = true,
+                IsSyncScrollEnabled = true,
+                ReadingModeSpeed = 77,
+                ReadingModeSpeedStep = 35,
+                AppProfiles = { new AppProfile { ProcessName = "keepme", UseCustomSettings = true } }
+            };
+            FeelPresetCatalog.Apply(config, preset);
+            config.Normalize();
+            Expect(Math.Abs(config.Sensitivity - sensitivity) < 1e-4f, $"{preset} sensitivity wrong");
+            Expect(config.AccelerationCurve == curve, $"{preset} curve type wrong");
+            Expect(Math.Abs(config.Friction - friction) < 1e-6, $"{preset} friction wrong");
+            Expect(!config.UseIndependentSensitivity && !config.UseIndependentDeadzone, $"{preset} left independent-axis mode enabled");
+            Expect(config.MaxScrollSpeed >= 500 && config.MaxScrollSpeed <= 2000, $"{preset} max speed outside normal slider range");
+            Expect(config.Language == "zh-CN" && config.InvertVerticalScroll && config.InvertHorizontalScroll
+                && config.IsSyncScrollEnabled && Math.Abs(config.ReadingModeSpeed - 77) < 1e-4f
+                && Math.Abs(config.ReadingModeSpeedStep - 35) < 1e-4f
+                && config.AppProfiles.Exists(p => p.ProcessName == "keepme"), $"{preset} touched unrelated settings");
+            double output = AccelerationCurve.ApplyCurve(0.5, config.AccelerationCurve, config);
+            Expect(double.IsFinite(output) && output >= 0 && output <= 1, $"{preset} curve output invalid");
+        }
+    }
+
+    private static void InvertedEngineDirections()
+    {
+        var engine = new ScrollEngine();
+        engine.ApplyConfig(new AppConfig
+        {
+            SoftStartRange = 0,
+            InvertVerticalScroll = true,
+            InvertHorizontalScroll = true
+        });
+        var flags = BindingFlags.NonPublic | BindingFlags.Instance;
+        typeof(ScrollEngine).GetProperty("CurrentState")!.SetValue(engine, ScrollState.Dragging);
+        var originField = typeof(ScrollEngine).GetField("_origin", flags)!;
+        var currentField = typeof(ScrollEngine).GetField("_current", flags)!;
+        var calc = typeof(ScrollEngine).GetMethod("CalculateSpeed", flags)!;
+        var vField = typeof(ScrollEngine).GetField("_currentSpeed", flags)!;
+        var hField = typeof(ScrollEngine).GetField("_currentHSpeed", flags)!;
+        (double v, double h) At(int dx, int dy)
+        {
+            originField.SetValue(engine, new NativeMethods.POINT { x = 0, y = 0 });
+            currentField.SetValue(engine, new NativeMethods.POINT { x = dx, y = dy });
+            calc.Invoke(engine, null);
+            return ((double)vField.GetValue(engine)!, (double)hField.GetValue(engine)!);
+        }
+        var down = At(0, 100); Expect(down.v > 1 && down.h == 0, "inverted down should emit positive vertical wheel");
+        var up = At(0, -100); Expect(up.v < -1 && up.h == 0, "inverted up should emit negative vertical wheel");
+        var right = At(100, 0); Expect(right.h < -1 && right.v == 0, "inverted right should emit negative horizontal wheel");
+        var left = At(-100, 0); Expect(left.h > 1 && left.v == 0, "inverted left should emit positive horizontal wheel");
+        var mostlyHorizontal = At(100, 30); Expect(mostlyHorizontal.v == 0 && mostlyHorizontal.h < -1, "inversion broke axis lock");
+    }
+
+    private static void NewConfigFields()
+    {
+        var config = new AppConfig
+        {
+            ReadingModeSpeedStep = float.NaN,
+            InvertVerticalScroll = true,
+            InvertHorizontalScroll = true,
+            DisableInFullscreen = true
+        };
+        config.Normalize();
+        Expect(Math.Abs(config.ReadingModeSpeedStep - 20f) < 1e-4f, "NaN reading speed step did not fall back to 20");
+        config.ReadingModeSpeedStep = 999;
+        config.Normalize();
+        Expect(Math.Abs(config.ReadingModeSpeedStep - 100f) < 1e-4f, "reading speed step upper clamp wrong");
+        config.ReadingModeSpeedStep = -5;
+        config.Normalize();
+        Expect(Math.Abs(config.ReadingModeSpeedStep - 5f) < 1e-4f, "reading speed step lower clamp wrong");
+
+        string path = ConfigManager.ConfigPathOverride ?? throw new Exception("checks are not using an isolated config path");
+        string dir = Path.GetDirectoryName(path)!;
+        Expect(dir.StartsWith(Path.Combine(Path.GetTempPath(), "FlowWheel.Checks-"), StringComparison.OrdinalIgnoreCase), "refusing to write outside test directory");
+        var c = ConfigManager.Current;
+        c.ReadingModeSpeedStep = 35;
+        c.InvertVerticalScroll = true;
+        c.InvertHorizontalScroll = true;
+        c.DisableInFullscreen = true;
+        ConfigManager.Save();
+        string export = Path.Combine(dir, "new-fields.json");
+        Expect(ConfigManager.ExportTo(export, out string error), "export failed: " + error);
+        c.ReadingModeSpeedStep = 20;
+        c.InvertVerticalScroll = c.InvertHorizontalScroll = c.DisableInFullscreen = false;
+        Expect(ConfigManager.ImportFrom(export, out error), "import failed: " + error);
+        Expect(Math.Abs(c.ReadingModeSpeedStep - 35) < 1e-4f && c.InvertVerticalScroll && c.InvertHorizontalScroll && c.DisableInFullscreen,
+            "new config fields did not survive export/import");
+        var wm = new WindowManager();
+        _ = wm.IsForegroundFullscreen(); // must stay safe on the interactive test desktop
+        c.InvertVerticalScroll = c.InvertHorizontalScroll = c.DisableInFullscreen = false;
+        c.ReadingModeSpeedStep = 20;
+        ConfigManager.Save();
+    }
+
+    private static void UpdateNotesFlowDocument()
+    {
+        if (System.Windows.Application.Current == null)
+        {
+            var resources = new FlowWheel.App();
+            resources.InitializeComponent();
+        }
+        var result = new UpdateManager.UpdateCheckResult
+        {
+            HasUpdate = true,
+            LatestTag = "v9.9.9",
+            LatestVersion = new Version(9, 9, 9),
+            CurrentVersion = new Version(1, 8, 3),
+            ReleaseNotes = "# 标题\n\n## 新增\n- 第一项\n- 第二项 with `code`\n\n> 引用\n\n```cpp\nint x = 1;\n```\n\n[GitHub](https://github.com/humanfirework/FlowWheel)\n\n| A | B |\n|---|---|\n| 1 | 2 |"
+        };
+        var window = new UpdateWindow(result);
+        var build = typeof(UpdateWindow).GetMethod("BuildFlowDocument", BindingFlags.NonPublic | BindingFlags.Instance)!;
+        var document = (System.Windows.Documents.FlowDocument)build.Invoke(window, new object[] { result.ReleaseNotes, true })!;
+        string text = new System.Windows.Documents.TextRange(document.ContentStart, document.ContentEnd).Text;
+        Expect(text.Contains("标题") && text.Contains("第一项") && text.Contains("code")
+            && text.Contains("GitHub") && text.Contains("引用"), "native notes lost markdown content: " + text);
+        Expect(document.Blocks.Count >= 4, "native notes produced too few blocks");
+
+        string hostile = "<script>alert(1)</script>\n\n[bad](javascript:alert(1))\n\nplain text survives";
+        var safe = (System.Windows.Documents.FlowDocument)build.Invoke(window, new object[] { hostile, false })!;
+        string safeText = new System.Windows.Documents.TextRange(safe.ContentStart, safe.ContentEnd).Text;
+        Expect(safeText.Contains("plain text survives"), "malformed/hostile notes lost readable content");
+        Expect(!safeText.Contains("javascript:"), "unsafe link URL leaked into document");
     }
 
     private static void BrandMarkVector()
