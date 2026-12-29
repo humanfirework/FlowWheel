@@ -1,10 +1,10 @@
 {
-  "version": "1.9.0",
+  "version": "1.9.1",
   "description": "Smooth, browser-style 'Middle-Click Auto-Scroll' for Windows with Inertia and Sync.",
   "homepage": "https://github.com/humanfirework/FlowWheel",
   "license": "MIT",
-  "url": "https://github.com/humanfirework/FlowWheel/releases/download/v1.9.0/FlowWheel-Windows-x64.zip",
-  "hash": "84F63108B8FF592E1B6465471515F383D2626521464A3FB4B14A63AAF1C442A5",
+  "url": "https://github.com/humanfirework/FlowWheel/releases/download/v1.9.1/FlowWheel-Windows-x64.zip",
+  "hash": "F7EB07D3C57AEEBE19C1B49138DE86C54D4DE0922D13EA1A0F530AEF7DB48410",
   "bin": "FlowWheel.exe",
   "persist": "config.json",
   "shortcuts": [
