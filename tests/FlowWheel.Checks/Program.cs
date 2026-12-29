@@ -52,6 +52,8 @@ internal static class Program
                 Run("direction inversion flips drag output while preserving axis lock", InvertedEngineDirections);
                 Run("new reading/fullscreen settings normalize and survive import", NewConfigFields);
                 Run("update notes render into a native FlowDocument safely", UpdateNotesFlowDocument);
+                Run("overlay is created lazily and Esc stops active scrolling", LazyOverlayAndEscStop);
+                Run("per-app profile smooth-wheel exclusion persists", PerAppSmoothWheelExclusion);
                 Console.WriteLine($"CHECKS_OK: {_passed} groups passed.");
             }
             catch (Exception ex)
@@ -267,10 +269,10 @@ internal static class Program
             Expect(ok == expected, $"unexpected parse result for '{tag}'");
             return ok ? (Version)args[1]! : new Version(0, 0);
         }
-        var stable = Parse("v1.9.0", true);
-        Expect(stable.Major == 1 && stable.Minor == 9 && stable.Build == 0, "stable version parsed incorrectly");
-        var pre = Parse("V1.9.0-beta.2", true);
-        Expect(pre.Major == 1 && pre.Minor == 9 && pre.Build == 0, "prerelease suffix was not stripped");
+        var stable = Parse("v1.9.1", true);
+        Expect(stable.Major == 1 && stable.Minor == 9 && stable.Build == 1, "stable version parsed incorrectly");
+        var pre = Parse("V1.9.1-beta.2", true);
+        Expect(pre.Major == 1 && pre.Minor == 9 && pre.Build == 1, "prerelease suffix was not stripped");
         Expect(Parse("not-a-version", false) == new Version(0, 0), "invalid tag accepted");
         Expect(Parse("", false) == new Version(0, 0), "empty tag accepted");
         var canceled = UpdateManager.CheckForUpdatesAsync(new System.Threading.CancellationToken(true)).GetAwaiter().GetResult();
@@ -863,6 +865,81 @@ internal static class Program
             for (int i = 3; i < pixels.Length; i += 4)
                 if (pixels[i] > 200) opaque++;
             Expect(opaque > size * size / 2, $"vector mark did not render at {size}px");
+        }
+    }
+
+    private static void LazyOverlayAndEscStop()
+    {
+        var cfg = ConfigManager.Current;
+        bool oldEnabled = cfg.IsEnabled;
+        var flags = BindingFlags.NonPublic | BindingFlags.Instance;
+
+        var windowManager = new WindowManager();
+        var engine = new ScrollEngine();
+        var mouse = new MouseHook();
+        var keyboard = new KeyboardHook();
+        using var manager = new AutoScrollManager(mouse, keyboard, engine, windowManager);
+        try
+        {
+            // Startup must not have paid for the full-screen transparent overlay.
+            var overlayField = typeof(AutoScrollManager).GetField("_overlay", flags)!;
+            Expect(overlayField.GetValue(manager) == null, "overlay was created eagerly at startup");
+
+            // First use creates it on the UI thread, and a second call reuses the instance.
+            var ensure = typeof(AutoScrollManager).GetMethod("EnsureOverlay", flags)!;
+            var created = ensure.Invoke(manager, null) as OverlayWindow;
+            Expect(created != null && ReferenceEquals(created, ensure.Invoke(manager, null)),
+                "lazy overlay was not created/reused on the UI thread");
+
+            // Esc stops an active scroll but must not swallow the key from the foreground app.
+            cfg.IsEnabled = true;
+            typeof(AutoScrollManager).GetField("_isEnabled", flags)!.SetValue(manager, true);
+            typeof(AutoScrollManager).GetField("_isActive", flags)!.SetValue(manager, true);
+            var handler = typeof(AutoScrollManager).GetMethod("OnKeyboardEvent", flags)!;
+            var args = new KeyboardEventArgs(0x0100, 0x1B);
+            handler.Invoke(manager, new object?[] { null, args });
+            Expect(!args.Handled, "Esc was swallowed from the foreground app");
+            Expect(!(bool)typeof(AutoScrollManager).GetField("_isActive", flags)!.GetValue(manager)!,
+                "Esc did not stop active scrolling");
+        }
+        finally
+        {
+            mouse.Dispose();
+            keyboard.Dispose();
+            cfg.IsEnabled = oldEnabled;
+        }
+    }
+
+    private static void PerAppSmoothWheelExclusion()
+    {
+        var cfg = ConfigManager.Current;
+        const string name = "flowwheel-test-profile";
+        cfg.AppProfiles.RemoveAll(p => p.ProcessName.Equals(name, StringComparison.OrdinalIgnoreCase));
+        cfg.AppProfiles.Add(new AppProfile
+        {
+            ProcessName = name,
+            UseCustomSettings = true,
+            Sensitivity = 1.1f,
+            Deadzone = 22,
+            DisableSmoothWheel = true
+        });
+        ConfigManager.Save();
+        string export = Path.Combine(Path.GetTempPath(), "FlowWheel.Checks-profile-" + Environment.ProcessId + ".json");
+        try
+        {
+            Expect(ConfigManager.ExportTo(export, out string error), "profile export failed: " + error);
+            cfg.AppProfiles.RemoveAll(p => p.ProcessName.Equals(name, StringComparison.OrdinalIgnoreCase));
+            Expect(ConfigManager.ImportFrom(export, out error), "profile import failed: " + error);
+            var restored = cfg.AppProfiles.FirstOrDefault(p => p.ProcessName.Equals(name, StringComparison.OrdinalIgnoreCase));
+            Expect(restored != null && restored.DisableSmoothWheel
+                && Math.Abs(restored.Sensitivity - 1.1f) < 1e-4 && restored.Deadzone == 22,
+                "per-app smooth-wheel exclusion did not survive export/import");
+        }
+        finally
+        {
+            cfg.AppProfiles.RemoveAll(p => p.ProcessName.Equals(name, StringComparison.OrdinalIgnoreCase));
+            ConfigManager.Save();
+            try { File.Delete(export); } catch { }
         }
     }
 }

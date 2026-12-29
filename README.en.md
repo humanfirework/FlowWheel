@@ -42,6 +42,10 @@
 | --- | --- |
 | ![Settings window — light theme](docs/previews/readme-general-light.png) | ![Settings window — dark theme](docs/previews/readme-general-dark.png) |
 
+<p align="center">
+  <img src="docs/previews/icon-sizes-round9.png" alt="FlowWheel Flyer icon at multiple sizes" width="92%">
+</p>
+
 | Configuration & diagnostics | About |
 | --- | --- |
 | ![Configuration and diagnostics](docs/previews/round6-configdiag.png) | ![About FlowWheel](docs/previews/round6-about.png) |
@@ -64,7 +68,7 @@ All screenshots are from the running Windows client at 125% scaling. The vector 
 
 ### Triggers and scroll engine
 
-- **Click to toggle (default)**: press the trigger once to set an anchor and move the pointer without holding anything; press again to release inertia, or click left / right to stop immediately.
+- **Click to toggle (default)**: press the trigger once to set an anchor and move the pointer without holding anything; press again to release inertia, or press left / right click or `Esc` to stop immediately.
 - **Hold and drag**: hold the trigger while dragging; release to continue with the measured flick velocity. Modifiers and the main key can be released in either order.
 - **8 directions with continuous input**: up, down, left, right and diagonals all work naturally. Optional axis lock, independent vertical / horizontal sensitivity and dead zones.
 - **Fine-tuning**: four one-click feel presets (Gentle / Balanced / Swift / Precise); independent vertical / horizontal sensitivity and dead zones, soft-start range, response time, axis lock ratio, friction, inertia multiplier and maximum speed; optional per-axis drag direction inversion; optional “break speed limit”.
@@ -75,13 +79,13 @@ All screenshots are from the running Windows client at 125% scaling. The vector 
 
 - **Smooth wheel**: converts wheel notches into a 60–300 ms eased animation; off by default. Ctrl / Shift / Alt / Win combinations pass through untouched for zooming and native shortcuts.
 - **Reading mode**: toggle continuous scrolling with its hotkey (default `Ctrl+Alt+R`), and adjust speed live with the wheel (5–100 px/s per notch, configurable); initial speed never exceeds the configured maximum.
-- **Global switch**: press `Ctrl+Alt+S` (default) to pause / resume auto-scroll globally, or use the settings / tray switch.
+- **Global switch**: press `Ctrl+Alt+S` (default) to pause / resume auto-scroll globally, or use the settings / tray switch; the tray menu also has a quick Smooth Wheel toggle and Feel Presets submenu (Gentle / Balanced / Swift / Precise).
 
 ### Triggers, hotkeys and app filtering
 
 - **Mouse triggers**: `MiddleMouse`, `XButton1`, `XButton2`, with Ctrl / Alt / Shift / Win modifiers; global hotkeys can also record mouse buttons.
 - **Keyboard triggers**: letters, digits, Space, Enter, Tab, arrow keys, numpad, punctuation and F1–F24 — record via “Listen” or type a key name.
-- **App filtering**: blacklist / whitelist; enable “Use custom settings” per app for its own sensitivity and dead zone; FlowWheel's own window is never treated as a target.
+- **App filtering**: blacklist / whitelist; enable “Use custom settings” per app for its own sensitivity and dead zone, and optionally disable Smooth Wheel for that app only; FlowWheel's own window is never treated as a target.
 - **Fullscreen auto-pause**: optional — while a foreground window covers its whole monitor (games, fullscreen video, presentations), triggers and smooth wheel are ignored to prevent accidental input.
 - **Synchronised scrolling (experimental)**: posts matching wheel messages to other monitors or adjacent visible windows; support depends on the target app.
 - **Elevated target prompt**: warns when the target window runs as administrator while FlowWheel is not elevated, and offers a one-click elevated restart.
@@ -89,8 +93,9 @@ All screenshots are from the running Windows client at 125% scaling. The vector 
 ### Appearance, overlay and diagnostics
 
 - **Fluent windows**: [WPF-UI](https://github.com/lepoco/wpfui) 4.3.0 `FluentWindow` / `TitleBar`, Mica backdrop, rounded corners, theme-aware caption and custom bold-stroke icon set.
-- **Light / dark / follow system**: two complete palettes; grouped indented sidebar with a shared sliding indicator and visible keyboard focus states.
-- **Brand and splash**: one vector source (`Core/BrandIconArt.cs`) drives crisp in-app logos at any DPI and a 10-frame multi-size `app.ico`; the startup splash uses a restrained brand animation with scroll-cue chevrons.
+- **Light / dark / follow system**: two complete palettes; grouped indented sidebar with a shared sliding indicator and visible keyboard focus states. Pages transition with a single-page slide + fade so the scrollbar never jumps between two laid-out pages, and rapid navigation can interrupt the previous animation.
+- **Brand and splash**: one vector source (`Core/BrandIconArt.cs`) drives the "FlowWheel Flyer" mark (warm cream tile, mint round spirit, bold ink outline, wing-ears and a curling ribbon) shared with the overlay character, plus a 10-frame multi-size `app.ico` whose small sizes thicken the eyes and drop fine details; the startup splash uses a restrained brand animation with scroll-cue chevrons.
+- **Lightweight while idle**: the tray-only path does not create the full-screen transparent overlay or load WPF-UI's Fluent dictionaries. Both are created on demand — on first scroll, or when Settings / Update first opens — cutting idle memory substantially.
 - **Overlay mascot**: original vector sprite with 8-way gem compass, spring push / overshoot, reading / drag / release expressions and a state badge; custom PNG / JPG icon supported.
 - **Configuration & diagnostics**: export / import JSON config (with automatic `config.json.bak`), open config folder, inspect hooks / elevation / performance mode, copy diagnostics, and reset everything to defaults. The update dialog uses a launcher-style illustration layout and native FlowDocument release notes with no WebView2 dependency.
 
@@ -117,9 +122,11 @@ scoop update flowwheel
 
 **Option 2: Direct download**
 
-1. Download `FlowWheel-Windows-x64.zip` from [Releases](https://github.com/humanfirework/FlowWheel/releases/latest)
+1. Pick a build on [Releases](https://github.com/humanfirework/FlowWheel/releases/latest):
+   - `FlowWheel-Windows-x64.zip` — **standard small build**, ~85MB extracted, ~300MB idle RAM (Scoop default)
+   - `FlowWheel-Windows-x64-low-memory.zip` — **low-memory build**, ~201MB extracted, ~196–206MB idle RAM
 2. Extract and keep `FlowWheel.exe` and `app.ico` together in one folder (`app.ico` is used for crisp tray / taskbar icons)
-3. Run `FlowWheel.exe`; it lives in the system tray
+3. Run `FlowWheel.exe`; it lives in the system tray. Both builds are identical in features — only single-file compression differs.
 
 ### 30-second tour
 
@@ -209,6 +216,8 @@ Design and verification notes:
 - [Performance baseline and test report](docs/TEST-REPORT-V1.8.2.md)
 - [Splash redesign](docs/SPLASH-REDESIGN-V1.8.3.md)
 - [v1.9.0 release notes and verification](docs/RELEASE-V1.9.0.md)
+- [v1.9.1 release notes and verification](docs/RELEASE-V1.9.1.md)
+- [Icon and memory optimization notes (Round 9)](docs/PERF-ICON-ROUND9.md)
 - [Third-party notices](THIRD-PARTY-NOTICES.md)
 
 ## Build from source

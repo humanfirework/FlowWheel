@@ -180,6 +180,9 @@
     <!-- Tray Menu -->
     <s:String x:Key="TraySettings">Settings</s:String>
     <s:String x:Key="TrayToggle">Toggle Auto Scroll</s:String>
+    <s:String x:Key="TraySmoothWheel">Smooth Wheel</s:String>
+    <s:String x:Key="TrayFeelPresets">Feel Presets</s:String>
+    <s:String x:Key="TipStopHint">Press Esc or left / right click to stop scrolling instantly</s:String>
     <s:String x:Key="TrayExit">Exit</s:String>
     <s:String x:Key="TrayRunning">FlowWheel (Running)</s:String>
     <s:String x:Key="TrayPaused">FlowWheel (Paused)</s:String>
@@ -207,6 +210,8 @@
     <s:String x:Key="DescProfileEditor">Select an app in the list above to override its scroll settings</s:String>
     <s:String x:Key="LabelProfileCustom">Use custom settings</s:String>
     <s:String x:Key="DescProfileCustom">When on, this app uses the speed and dead zone below. In blacklist mode it is also allowed as an exception.</s:String>
+    <s:String x:Key="LabelProfileDisableSmoothWheel">Disable smooth wheel in this app</s:String>
+    <s:String x:Key="DescProfileDisableSmoothWheel">Keeps this app's native wheel feel; auto-scroll and other apps are unaffected. Works even without custom settings.</s:String>
 
     <!-- Smooth wheel & system theme -->
     <s:String x:Key="SectionSmoothWheel">Smooth Wheel</s:String>

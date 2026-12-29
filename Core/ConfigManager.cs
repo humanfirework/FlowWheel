@@ -34,6 +34,20 @@ namespace FlowWheel.Core
             }
         }
 
+        private bool _disableSmoothWheel = false;
+        public bool DisableSmoothWheel
+        {
+            get => _disableSmoothWheel;
+            set
+            {
+                if (_disableSmoothWheel != value)
+                {
+                    _disableSmoothWheel = value;
+                    OnPropertyChanged();
+                }
+            }
+        }
+
         public override string ToString() => ProcessName;
     }
 

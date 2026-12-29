@@ -12,12 +12,6 @@
         TextOptions.TextFormattingMode="Display">
 
     <Window.Resources>
-        <!-- Brand blue -> teal, matching Core/BrandIconArt.cs and the app icon. -->
-        <LinearGradientBrush x:Key="SplashBrandGradient" StartPoint="0,0" EndPoint="1,0">
-            <GradientStop Color="#0A4BBC" Offset="0"/>
-            <GradientStop Color="#0875D6" Offset="0.52"/>
-            <GradientStop Color="#10B4C2" Offset="1"/>
-        </LinearGradientBrush>
         <LinearGradientBrush x:Key="SplashProgressGradient" StartPoint="0,0" EndPoint="1,0">
             <GradientStop Color="#0B74D8" Offset="0"/>
             <GradientStop Color="#10A9C9" Offset="0.55"/>

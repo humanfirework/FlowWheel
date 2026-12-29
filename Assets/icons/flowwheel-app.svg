@@ -1,32 +1,15 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 256 256">
-  <title>FlowWheel</title>
-  <defs>
-    <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#0A4BBC"/>
-      <stop offset="0.52" stop-color="#0875D6"/>
-      <stop offset="1" stop-color="#10B4C2"/>
-    </linearGradient>
-    <radialGradient id="gloss" cx="0.26" cy="0.16" r="0.74">
-      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.2"/>
-      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
-    </radialGradient>
-  </defs>
-  <path d="M 64,8 H 192 A 56,56 0 0 1 248,64 V 192 A 56,56 0 0 1 192,248 H 64 A 56,56 0 0 1 8,192 V 64 A 56,56 0 0 1 64,8 Z" fill="url(#tile)"/>
-  <path d="M 64,8 H 192 A 56,56 0 0 1 248,64 V 192 A 56,56 0 0 1 192,248 H 64 A 56,56 0 0 1 8,192 V 64 A 56,56 0 0 1 64,8 Z" fill="url(#gloss)"/>
-  <path d="M 64,14 H 192 A 50,50 0 0 1 242,64 V 192 A 50,50 0 0 1 192,242 H 64 A 50,50 0 0 1 14,192 V 64 A 50,50 0 0 1 64,14 Z" fill="none" stroke="#FFFFFF" stroke-opacity="0.19" stroke-width="3"/>
-  <g stroke="#FFFFFF" stroke-width="9" stroke-linecap="round" opacity="0.55">
-    <path d="M 34,92 H 62 M 24,128 H 60 M 38,164 H 62"/>
+  <!-- FlowWheel Flyer: keep in sync with Core/BrandIconArt.cs -->
+  <rect x="6" y="6" width="244" height="244" rx="60" fill="#FFF7E7" stroke="#1B3035" stroke-width="7"/>
+  <g transform="rotate(-8 128 128)">
+    <path d="M 92 152 C 70 138 44 142 35 160 C 28 176 39 192 54 189 C 68 186 70 172 61 167" fill="none" stroke="#1B3035" stroke-width="26" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 92 152 C 70 138 44 142 35 160 C 28 176 39 192 54 189 C 68 186 70 172 61 167" fill="none" stroke="#6FE3D1" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 102 92 C 91 72 68 59 58 70 C 51 79 64 91 76 95 C 65 100 64 111 75 115 C 87 119 101 110 108 102 Z" fill="#6FE3D1" stroke="#1B3035" stroke-width="8" stroke-linejoin="round"/>
+    <path d="M 162 102 C 176 86 203 85 212 98 C 219 109 203 121 187 118 C 194 129 185 139 173 134 C 160 128 155 112 162 102 Z" fill="#6FE3D1" stroke="#1B3035" stroke-width="8" stroke-linejoin="round"/>
+    <circle cx="128" cy="124" r="54" fill="#6FE3D1" stroke="#1B3035" stroke-width="9"/>
+    <ellipse cx="108" cy="115" rx="6" ry="9" fill="#FFF7E7" transform="rotate(-12 108 115)"/>
+    <ellipse cx="148" cy="115" rx="6" ry="9" fill="#FFF7E7" transform="rotate(-12 148 115)"/>
+    <ellipse cx="162" cy="132" rx="7" ry="4.5" fill="#F39B9B" opacity="0.8"/>
+    <path d="M 122 137 Q 129 143 136 137" fill="none" stroke="#1B3035" stroke-width="5.5" stroke-linecap="round"/>
   </g>
-  <g stroke="#FFFFFF" stroke-width="9" stroke-linecap="round" opacity="0.4">
-    <path d="M 194,92 H 222 M 196,128 H 232 M 194,164 H 218"/>
-  </g>
-  <path d="M 82,92 A 46,46 0 0 1 128,46 A 46,46 0 0 1 174,92 V 176 A 46,46 0 0 1 128,222 A 46,46 0 0 1 82,176 Z" fill="#052A55" fill-opacity="0.14"/>
-  <path d="M 82,86 A 46,46 0 0 1 128,40 A 46,46 0 0 1 174,86 V 170 A 46,46 0 0 1 128,216 A 46,46 0 0 1 82,170 Z" fill="#FFFFFF"/>
-  <path d="M 84,104 H 172" fill="none" stroke="#0B2E4E" stroke-opacity="0.25" stroke-width="6" stroke-linecap="round"/>
-  <path d="M 113,73 A 15,15 0 0 1 143,73 V 91 A 15,15 0 0 1 113,91 Z" fill="#095496"/>
-  <path d="M 113,73 A 15,15 0 0 1 143,73 V 88 A 15,15 0 0 1 113,88 Z" fill="#0B6FBC"/>
-  <path d="M 128,67 V 83" fill="none" stroke="#B9FFF3" stroke-width="5" stroke-linecap="round"/>
-  <path d="M 100,142 L 128,170 L 156,142" fill="none" stroke="#0D86C2" stroke-width="17" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M 214,40 L 219,52 L 231,57 L 219,62 L 214,74 L 209,62 L 197,57 L 209,52 Z" fill="#B9FFF3"/>
-  <path d="M 42,190 L 46,199 L 55,203 L 46,207 L 42,216 L 38,207 L 29,203 L 38,199 Z" fill="#74E4D4"/>
 </svg>

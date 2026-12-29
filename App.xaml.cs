@@ -262,6 +262,15 @@ namespace FlowWheel
                 StartSystemThemeWatch();
 
                 await splash.CloseSmoothlyAsync();
+                // The splash uses layered-window drop shadows and short-lived visual trees.
+                // Releasing them promptly keeps the steady-state tray footprint low; it only
+                // runs once after startup and never blocks input handling.
+                try
+                {
+                    GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: false);
+                    GC.WaitForPendingFinalizers();
+                }
+                catch { }
                 if (_showSettingsPending) ShowSettings();
             }
             catch (Exception ex)
@@ -535,6 +544,22 @@ namespace FlowWheel
             {
                 Checked = isEnabled
             });
+            contextMenu.Items.Add(new ToolStripMenuItem(GetString("TraySmoothWheel"), null, (s, args) => ToggleSmoothWheel())
+            {
+                Checked = ConfigManager.Current.SmoothWheelEnabled
+            });
+            var feelMenu = new ToolStripMenuItem(GetString("TrayFeelPresets"));
+            foreach (var preset in new[] { FeelPreset.Gentle, FeelPreset.Balanced, FeelPreset.Swift, FeelPreset.Precise })
+            {
+                var item = new ToolStripMenuItem(GetString("Feel" + preset)) { Tag = preset };
+                item.Click += (s, args) =>
+                {
+                    if (s is ToolStripMenuItem menuItem && menuItem.Tag is FeelPreset chosen)
+                        ApplyFeelPreset(chosen);
+                };
+                feelMenu.DropDownItems.Add(item);
+            }
+            contextMenu.Items.Add(feelMenu);
             contextMenu.Items.Add("-");
             contextMenu.Items.Add(GetString("TrayExit"), null, (s, args) => ExitApp());
 
@@ -564,10 +589,11 @@ namespace FlowWheel
                 return;
             }
 
-            if (e.PropertyName == nameof(ConfigManager.Current.IsEnabled))
+            if (e.PropertyName == nameof(ConfigManager.Current.IsEnabled)
+                || e.PropertyName == nameof(ConfigManager.Current.SmoothWheelEnabled))
             {
-                // Keep tooltip, icon and menu check state in sync when auto-scroll is
-                // toggled from the settings window or the global hotkey.
+                // Keep tooltip, icon and menu check states in sync when auto-scroll or
+                // smooth wheel is toggled from settings, tray menu or a global hotkey.
                 Dispatcher.InvokeAsync(UpdateTrayMenu);
             }
         }
@@ -598,7 +624,9 @@ namespace FlowWheel
 
             // SettingsWindow cancels Close() and hides to tray, so IsLoaded becomes false on
             // every hide. Reusing the single instance avoids leaking a window tree and its
-            // global SystemEvents/LanguageManager subscriptions on every reopen.
+            // global SystemEvents/LanguageManager subscriptions on every reopen. Re-merge
+            // WPF-UI resources if they were released while the window was hidden.
+            UiResources.EnsureLoaded(ConfigManager.Current.IsDarkMode);
             if (_settingsWindow == null)
             {
                 _settingsWindow = new SettingsWindow(_scrollEngine, _autoScrollManager, _windowManager, _mouseHook, _keyboardHook);
@@ -615,6 +643,22 @@ namespace FlowWheel
             _autoScrollManager.IsEnabled = !_autoScrollManager.IsEnabled;
             ConfigManager.Current.IsEnabled = _autoScrollManager.IsEnabled;
             ConfigManager.Save();
+            UpdateTrayMenu();
+        }
+
+        private void ToggleSmoothWheel()
+        {
+            ConfigManager.Current.SmoothWheelEnabled = !ConfigManager.Current.SmoothWheelEnabled;
+            ConfigManager.Save();
+            UpdateTrayMenu();
+        }
+
+        private void ApplyFeelPreset(FeelPreset preset)
+        {
+            FeelPresetCatalog.Apply(ConfigManager.Current, preset);
+            try { _scrollEngine?.ApplyConfig(ConfigManager.Current); } catch { }
+            ConfigManager.Save();
+            _settingsWindow?.RefreshMotionFromConfig();
             UpdateTrayMenu();
         }
 

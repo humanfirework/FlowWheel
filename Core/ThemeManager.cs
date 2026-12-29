@@ -196,10 +196,9 @@ namespace FlowWheel.Core
 
             // FluentWindow owns the caption buttons and title text. Keep its light/dark
             // resources in step with FlowWheel's palette, otherwise dark mode leaves
-            // dark caption glyphs on the dark Mica surface.
-            Wpf.Ui.Appearance.ApplicationThemeManager.Apply(
-                isDark ? Wpf.Ui.Appearance.ApplicationTheme.Dark : Wpf.Ui.Appearance.ApplicationTheme.Light,
-                Wpf.Ui.Controls.WindowBackdropType.Mica, false);
+            // dark caption glyphs on the dark Mica surface. Skip the expensive WPF-UI
+            // dictionaries entirely until a FluentWindow is actually opened.
+            UiResources.ApplyTheme(isDark);
             
             // Update Config
             if (ConfigManager.Current.IsDarkMode != isDark)

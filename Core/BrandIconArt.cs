@@ -9,81 +9,57 @@ using Point = System.Windows.Point;
 namespace FlowWheel.Core
 {
     /// <summary>
-    /// Single source of truth for FlowWheel's brand mark. Draws in a 256x256 design space
-    /// using pure WPF vector primitives, so the in-app logo can be rendered at any DPI
-    /// without bitmap blur. The ICO generator calls the same code to export crisp
-    /// OS icon frames (16/20/24/32/40/48/64/96/128/256).
-    /// Mark concept: a bold white mouse capsule with a blue scroll wheel and a downward
-    /// "auto-scroll" chevron, flanked by soft flow lines on the deep blue -> teal tile.
+    /// Single source of truth for FlowWheel's "Flyer" brand mark: a chubby mint
+    /// spirit with two wing-ears and a curling scroll ribbon, drawn with bold ink
+    /// outlines on a warm cream tile. Pure flat vector (no gradients, glow or bitmap
+    /// texture), so it matches the overlay mascot and stays crisp at every DPI.
+    /// The ICO exporter calls the same code for 16-256px OS icon frames.
     /// </summary>
     public static class BrandIconArt
     {
-        private static readonly Brush TileFill = Freeze(new LinearGradientBrush(
-            new GradientStopCollection
-            {
-                new GradientStop(Color.FromRgb(0x0A, 0x4B, 0xBC), 0.0),
-                new GradientStop(Color.FromRgb(0x08, 0x75, 0xD6), 0.52),
-                new GradientStop(Color.FromRgb(0x10, 0xB4, 0xC2), 1.0)
-            },
-            new Point(0, 0), new Point(1, 1)));
+        private static readonly Brush TileFill = Freeze(new SolidColorBrush(Color.FromRgb(0xFF, 0xF7, 0xE7)));
+        private static readonly Brush Mint = Freeze(new SolidColorBrush(Color.FromRgb(0x6F, 0xE3, 0xD1)));
+        private static readonly Brush Ink = Freeze(new SolidColorBrush(Color.FromRgb(0x1B, 0x30, 0x35)));
+        private static readonly Brush EyeFill = Freeze(new SolidColorBrush(Color.FromRgb(0xFF, 0xF7, 0xE7)));
+        private static readonly Brush Blush = Freeze(new SolidColorBrush(Color.FromArgb(0xCC, 0xF3, 0x9B, 0x9B)));
 
-        private static readonly Brush Gloss = Freeze(new RadialGradientBrush
-        {
-            Center = new Point(0.26, 0.16),
-            GradientOrigin = new Point(0.26, 0.16),
-            RadiusX = 0.74,
-            RadiusY = 0.74,
-            GradientStops =
-            {
-                new GradientStop(Color.FromArgb(0x34, 0xFF, 0xFF, 0xFF), 0.0),
-                new GradientStop(Color.FromArgb(0x00, 0xFF, 0xFF, 0xFF), 1.0)
-            }
-        });
+        private static readonly Pen TilePen = MakePen(0x1B, 0x30, 0x35, 7, PenLineJoin.Round);
+        private static readonly Pen InkRibbonPen = MakePen(0x1B, 0x30, 0x35, 26, PenLineJoin.Round);
+        private static readonly Pen MintRibbonPen = MakePen(0x6F, 0xE3, 0xD1, 14, PenLineJoin.Round);
+        private static readonly Pen WingPen = MakePen(0x1B, 0x30, 0x35, 8, PenLineJoin.Round);
+        private static readonly Pen BodyPen = MakePen(0x1B, 0x30, 0x35, 9, PenLineJoin.Round);
+        private static readonly Pen SmilePen = MakePen(0x1B, 0x30, 0x35, 5.5, PenLineJoin.Round);
 
-        private static readonly Brush White = Freeze(new SolidColorBrush(Colors.White));
-        private static readonly Brush SoftWhite = Freeze(new SolidColorBrush(Color.FromArgb(0xC8, 0xFF, 0xFF, 0xFF)));
-        private static readonly Brush MouseShadow = Freeze(new SolidColorBrush(Color.FromArgb(0x24, 0x05, 0x2A, 0x55)));
-        private static readonly Brush WheelFill = Freeze(new SolidColorBrush(Color.FromRgb(0x0B, 0x6F, 0xBC)));
-        private static readonly Brush WheelShade = Freeze(new SolidColorBrush(Color.FromRgb(0x09, 0x54, 0x96)));
-        private static readonly Brush ChevronFill = Freeze(new SolidColorBrush(Color.FromRgb(0x0D, 0x86, 0xC2)));
-        private static readonly Brush Mint = Freeze(new SolidColorBrush(Color.FromRgb(0xB9, 0xFF, 0xF3)));
-        private static readonly Brush MintDeep = Freeze(new SolidColorBrush(Color.FromRgb(0x74, 0xE4, 0xD4)));
+        private static readonly Pen CompactTilePen = MakePen(0x1B, 0x30, 0x35, 8, PenLineJoin.Round);
+        private static readonly Pen CompactInkRibbonPen = MakePen(0x1B, 0x30, 0x35, 32, PenLineJoin.Round);
+        private static readonly Pen CompactMintRibbonPen = MakePen(0x6F, 0xE3, 0xD1, 18, PenLineJoin.Round);
+        private static readonly Pen CompactWingPen = MakePen(0x1B, 0x30, 0x35, 10, PenLineJoin.Round);
+        private static readonly Pen CompactBodyPen = MakePen(0x1B, 0x30, 0x35, 11, PenLineJoin.Round);
 
-        private static readonly Pen RimPen = MakePen(Color.FromArgb(0x30, 0xFF, 0xFF, 0xFF), 3);
-        private static readonly Pen FlowPenLeft = MakePen(Color.FromArgb(0x8C, 0xFF, 0xFF, 0xFF), 9);
-        private static readonly Pen FlowPenRight = MakePen(Color.FromArgb(0x66, 0xFF, 0xFF, 0xFF), 9);
-        private static readonly Pen GroovePen = MakePen(Color.FromArgb(0x40, 0x0B, 0x2E, 0x4E), 6);
-        private static readonly Pen WheelHighlightPen = MakePen(Color.FromRgb(0xB9, 0xFF, 0xF3), 5);
-        private static readonly Pen ChevronPen = MakePen(Color.FromRgb(0x0D, 0x86, 0xC2), 17);
+        // Tile: 244x244 rounded square, 60px corner radius.
+        // Character sits in a -8 degree tilt for a light "flying" gesture.
+        private static readonly Geometry RibbonGeometry = Freeze(Geometry.Parse(
+            "M 92,152 C 70,138 44,142 35,160 C 28,176 39,192 54,189 C 68,186 70,172 61,167"));
+        private static readonly Geometry WingLeftGeometry = Freeze(Geometry.Parse(
+            "M 102,92 C 91,72 68,59 58,70 C 51,79 64,91 76,95 C 65,100 64,111 75,115 C 87,119 101,110 108,102 Z"));
+        private static readonly Geometry WingRightGeometry = Freeze(Geometry.Parse(
+            "M 162,102 C 176,86 203,85 212,98 C 219,109 203,121 187,118 C 194,129 185,139 173,134 C 160,128 155,112 162,102 Z"));
+        private static readonly Geometry SmileGeometry = Freeze(Geometry.Parse("M 122,137 Q 129,143 136,137"));
 
-        private static readonly Geometry TileGeometry = Freeze(Geometry.Parse("M 64,8 H 192 A 56,56 0 0 1 248,64 V 192 A 56,56 0 0 1 192,248 H 64 A 56,56 0 0 1 8,192 V 64 A 56,56 0 0 1 64,8 Z"));
-        private static readonly Geometry RimGeometry = Freeze(Geometry.Parse("M 64,14 H 192 A 50,50 0 0 1 242,64 V 192 A 50,50 0 0 1 192,242 H 64 A 50,50 0 0 1 14,192 V 64 A 50,50 0 0 1 64,14 Z"));
-        // Mouse capsule: 92 wide (x 82..174), 176 tall (y 40..216), fully rounded ends.
-        private static readonly Geometry MouseGeometry = Freeze(Geometry.Parse("M 82,86 A 46,46 0 0 1 128,40 A 46,46 0 0 1 174,86 V 170 A 46,46 0 0 1 128,216 A 46,46 0 0 1 82,170 Z"));
-        private static readonly Geometry MouseShadowGeometry = Freeze(Geometry.Parse("M 82,92 A 46,46 0 0 1 128,46 A 46,46 0 0 1 174,92 V 176 A 46,46 0 0 1 128,222 A 46,46 0 0 1 82,176 Z"));
-        private static readonly Geometry WheelGeometry = Freeze(Geometry.Parse("M 113,73 A 15,15 0 0 1 143,73 V 91 A 15,15 0 0 1 113,91 Z"));
-        private static readonly Geometry ChevronGeometry = Freeze(Geometry.Parse("M 100,142 L 128,170 L 156,142"));
-        private static readonly Geometry SplitHorizontal = Freeze(Geometry.Parse("M 84,104 H 172"));
-        private static readonly Geometry WheelFront = Freeze(Geometry.Parse("M 113,73 A 15,15 0 0 1 143,73 V 88 A 15,15 0 0 1 113,88 Z"));
-        private static readonly Geometry WheelHighlight = Freeze(Geometry.Parse("M 128,67 V 83"));
-        private static readonly Geometry SparkleTop = Freeze(Geometry.Parse("M 214,40 L 219,52 L 231,57 L 219,62 L 214,74 L 209,62 L 197,57 L 209,52 Z"));
-        private static readonly Geometry SparkleBottom = Freeze(Geometry.Parse("M 42,190 L 46,199 L 55,203 L 46,207 L 42,216 L 38,207 L 29,203 L 38,199 Z"));
-        private static readonly Geometry FlowLeftLong = Freeze(Geometry.Parse("M 34,92 H 62"));
-        private static readonly Geometry FlowLeftMid = Freeze(Geometry.Parse("M 24,128 H 60"));
-        private static readonly Geometry FlowLeftShort = Freeze(Geometry.Parse("M 38,164 H 62"));
-        private static readonly Geometry FlowRightLong = Freeze(Geometry.Parse("M 194,92 H 222"));
-        private static readonly Geometry FlowRightMid = Freeze(Geometry.Parse("M 196,128 H 232"));
-        private static readonly Geometry FlowRightShort = Freeze(Geometry.Parse("M 194,164 H 218"));
+        private static readonly Point BodyCenter = new(128, 124);
+        private static readonly Point EyeLeftCenter = new(108, 115);
+        private static readonly Point EyeRightCenter = new(148, 115);
+        private static readonly Point BlushCenter = new(162, 132);
 
         private static T Freeze<T>(T value) where T : Freezable { value.Freeze(); return value; }
 
-        private static Pen MakePen(Color color, double thickness)
+        private static Pen MakePen(byte r, byte g, byte b, double thickness, PenLineJoin join)
         {
-            var pen = new Pen(new SolidColorBrush(color), thickness)
+            var pen = new Pen(new SolidColorBrush(Color.FromRgb(r, g, b)), thickness)
             {
                 StartLineCap = PenLineCap.Round,
                 EndLineCap = PenLineCap.Round,
-                LineJoin = PenLineJoin.Round
+                LineJoin = join
             };
             pen.Freeze();
             return pen;
@@ -102,50 +78,43 @@ namespace FlowWheel.Core
         /// <summary>Draws the mark in its native 256x256 coordinates.</summary>
         public static void DrawFrame(DrawingContext dc, bool compact)
         {
-            dc.DrawGeometry(TileFill, null, TileGeometry);
-            if (!compact)
+            // Warm cream rounded tile with a bold ink edge: reads on both light and dark taskbars.
+            dc.DrawRoundedRectangle(TileFill, compact ? CompactTilePen : TilePen, new Rect(6, 6, 244, 244), 60, 60);
+
+            dc.PushTransform(new RotateTransform(-8, 128, 128));
+
+            // Curling scroll ribbon behind the body: ink outline first, then a narrower mint core.
+            dc.DrawGeometry(null, compact ? CompactInkRibbonPen : InkRibbonPen, RibbonGeometry);
+            dc.DrawGeometry(null, compact ? CompactMintRibbonPen : MintRibbonPen, RibbonGeometry);
+
+            // Two wing-ears peeking from behind the round body.
+            dc.DrawGeometry(Mint, compact ? CompactWingPen : WingPen, WingLeftGeometry);
+            dc.DrawGeometry(Mint, compact ? CompactWingPen : WingPen, WingRightGeometry);
+
+            // Round mint body.
+            dc.DrawEllipse(Mint, compact ? CompactBodyPen : BodyPen, BodyCenter, 54, 54);
+
+            if (compact)
             {
-                dc.DrawGeometry(Gloss, null, TileGeometry);
-                dc.DrawGeometry(null, RimPen, RimGeometry);
+                // Tray / taskbar sizes: bigger cream eyes, no tiny smile or blush to blur.
+                dc.DrawEllipse(EyeFill, null, EyeLeftCenter, 10, 13);
+                dc.DrawEllipse(EyeFill, null, EyeRightCenter, 10, 13);
+                dc.Pop();
+                return;
             }
 
-            // Flow lines: subtle speed streaks that suggest smooth drag-scrolling.
-            if (!compact)
-            {
-                dc.DrawGeometry(null, FlowPenLeft, FlowLeftLong);
-                dc.DrawGeometry(null, FlowPenLeft, FlowLeftMid);
-                dc.DrawGeometry(null, FlowPenLeft, FlowLeftShort);
-                dc.DrawGeometry(null, FlowPenRight, FlowRightLong);
-                dc.DrawGeometry(null, FlowPenRight, FlowRightMid);
-                dc.DrawGeometry(null, FlowPenRight, FlowRightShort);
-            }
+            // Cream oval eyes tilted with the character; single soft blush dot on the right.
+            dc.PushTransform(new RotateTransform(-12, EyeLeftCenter.X, EyeLeftCenter.Y));
+            dc.DrawEllipse(EyeFill, null, EyeLeftCenter, 6, 9);
+            dc.Pop();
+            dc.PushTransform(new RotateTransform(-12, EyeRightCenter.X, EyeRightCenter.Y));
+            dc.DrawEllipse(EyeFill, null, EyeRightCenter, 6, 9);
+            dc.Pop();
 
-            // Mouse body with a soft drop shadow for depth.
-            if (!compact)
-                dc.DrawGeometry(MouseShadow, null, MouseShadowGeometry);
-            dc.DrawGeometry(White, null, MouseGeometry);
+            dc.DrawEllipse(Blush, null, BlushCenter, 7, 4.5);
+            dc.DrawGeometry(null, SmilePen, SmileGeometry);
 
-            if (!compact)
-            {
-                // Horizontal groove that separates the button area from the palm area.
-                dc.DrawGeometry(null, GroovePen, SplitHorizontal);
-            }
-
-            // Scroll wheel: bold blue capsule with a mint highlight glint.
-            dc.DrawGeometry(WheelShade, null, WheelGeometry);
-            dc.DrawGeometry(WheelFill, null, WheelFront);
-            if (!compact)
-                dc.DrawGeometry(null, WheelHighlightPen, WheelHighlight);
-
-            // Downward auto-scroll chevron.
-            dc.DrawGeometry(null, ChevronPen, ChevronGeometry);
-
-            if (!compact)
-            {
-                // Tiny mint sparkles for brand personality (matches the overlay mascot palette).
-                dc.DrawGeometry(Mint, null, SparkleTop);
-                dc.DrawGeometry(MintDeep, null, SparkleBottom);
-            }
+            dc.Pop();
         }
     }
 }

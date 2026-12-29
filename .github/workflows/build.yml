@@ -3,7 +3,7 @@ name: Build FlowWheel
 on:
   push:
     tags:
-      - 'v*' # Trigger on version tags (v1.9.0, v2.0.0, etc.)
+      - 'v*' # Trigger on version tags (v1.9.1, v2.0.0, etc.)
   pull_request:
     branches: [ "main", "master" ]
   workflow_dispatch: # Allows manual trigger (builds an artifact; no release)
@@ -49,32 +49,53 @@ jobs:
     - name: Restore dependencies
       run: dotnet restore
 
-    - name: Publish (Self-Contained)
+    - name: Publish standard small build (compressed single-file)
       shell: pwsh
       run: |
-        dotnet publish FlowWheel.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:Version=${{ steps.version.outputs.version }} -p:AssemblyVersion=${{ steps.version.outputs.version }}.0 -p:FileVersion=${{ steps.version.outputs.version }}.0 -o ./publish
+        dotnet publish FlowWheel.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:Version=${{ steps.version.outputs.version }} -p:AssemblyVersion=${{ steps.version.outputs.version }}.0 -p:FileVersion=${{ steps.version.outputs.version }}.0 -o ./publish
 
-    - name: Verify publish output
+    - name: Publish low-memory build (uncompressed single-file)
+      shell: pwsh
+      run: |
+        dotnet publish FlowWheel.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=false -p:Version=${{ steps.version.outputs.version }} -p:AssemblyVersion=${{ steps.version.outputs.version }}.0 -p:FileVersion=${{ steps.version.outputs.version }}.0 -o ./publish-low-memory
+
+    - name: Verify publish outputs
       shell: pwsh
       run: |
         # Assets/icons/*.png are embedded WPF resources; app.ico must ship next to the exe
         # because the tray icon loads it at runtime for crisp per-DPI frames.
-        if (-not (Test-Path "publish\FlowWheel.exe")) { throw "publish\FlowWheel.exe is missing" }
-        if (-not (Test-Path "publish\app.ico")) { throw "publish\app.ico is missing (tray icon requires it next to FlowWheel.exe)" }
-        Write-Host "publish\FlowWheel.exe and publish\app.ico are present."
+        foreach ($dir in @("publish", "publish-low-memory")) {
+          if (-not (Test-Path "$dir\FlowWheel.exe")) { throw "$dir\FlowWheel.exe is missing" }
+          if (-not (Test-Path "$dir\app.ico")) { throw "$dir\app.ico is missing (tray icon requires it next to FlowWheel.exe)" }
+        }
+        $small = (Get-Item "publish\FlowWheel.exe").Length
+        $large = (Get-Item "publish-low-memory\FlowWheel.exe").Length
+        Write-Host "Standard exe: $small bytes; Low-memory exe: $large bytes"
+        if ($small -ge 120MB) { throw "Standard build is unexpectedly uncompressed ($small bytes)" }
+        if ($large -lt 150MB) { throw "Low-memory build is unexpectedly compressed ($large bytes)" }
 
-    - name: Create Zip Archive
+    - name: Create Zip Archives
       if: startsWith(github.ref, 'refs/tags/')
       shell: pwsh
       run: |
         Compress-Archive -Path publish\* -DestinationPath FlowWheel-Windows-x64.zip -Force
+        Compress-Archive -Path publish-low-memory\* -DestinationPath FlowWheel-Windows-x64-low-memory.zip -Force
 
     - name: Create Release
       uses: softprops/action-gh-release@v2
       if: startsWith(github.ref, 'refs/tags/')
       with:
-        files: FlowWheel-Windows-x64.zip
+        files: |
+          FlowWheel-Windows-x64.zip
+          FlowWheel-Windows-x64-low-memory.zip
         name: Release ${{ github.ref_name }}
+        body: |
+          ### 下载选择 / Choose a build
+
+          - **FlowWheel-Windows-x64.zip（小体积版 / Standard）**：解压后约 85MB，空载内存约 300MB；Scoop 默认下载此版本。
+          - **FlowWheel-Windows-x64-low-memory.zip（低内存版 / Low-memory）**：解压后约 201MB，空载内存约 196–206MB；启动不再解压程序集。
+
+          两个版本功能完全一致，仅单文件压缩方式不同。下载 zip 大小都约为 78–82MB。
         draft: false
         prerelease: false
       env:
@@ -84,6 +105,7 @@ jobs:
       if: startsWith(github.ref, 'refs/tags/')
       shell: pwsh
       run: |
+        # Scoop points at the standard small build; the low-memory build is an optional asset.
         $hash = (Get-FileHash -Path "FlowWheel-Windows-x64.zip" -Algorithm SHA256).Hash.ToUpper()
         $tag = "${{ github.ref_name }}"
         $version = $tag.TrimStart("v")
@@ -113,4 +135,6 @@ jobs:
       uses: actions/upload-artifact@v4
       with:
         name: FlowWheel-Windows-x64
-        path: ./publish/
+        path: |
+          ./publish/
+          ./publish-low-memory/

@@ -156,20 +156,28 @@ namespace FlowWheel.Core
             _engine.Stopped += OnEngineStopped;
             _engine.InertiaReleased += OnInertiaReleased;
 
-            var dispatcher = Application.Current.Dispatcher;
-            if (dispatcher.CheckAccess())
+            // The full-screen layered overlay is intentionally created on first use instead of
+            // at startup: a hidden WPF transparent window still spins up a render device and
+            // costs tens of MB for every tray-only session.
+        }
+
+        /// <summary>Creates the overlay lazily on the UI thread; cheap no-op once it exists.</summary>
+        private OverlayWindow? EnsureOverlay()
+        {
+            if (_overlay != null) return _overlay;
+            var app = Application.Current;
+            if (app == null || !app.Dispatcher.CheckAccess()) return null;
+            try
             {
-                _overlay = new OverlayWindow();
-                var _ = new WindowInteropHelper(_overlay).EnsureHandle();
+                var overlay = new OverlayWindow();
+                _ = new WindowInteropHelper(overlay).EnsureHandle();
+                _overlay = overlay;
             }
-            else
+            catch (Exception ex)
             {
-                dispatcher.InvokeAsync(() =>
-                {
-                    _overlay = new OverlayWindow();
-                    var _ = new WindowInteropHelper(_overlay).EnsureHandle();
-                });
+                System.Diagnostics.Debug.WriteLine($"EnsureOverlay failed: {ex.Message}");
             }
+            return _overlay;
         }
 
         private void OnKeyboardEvent(object? sender, KeyboardEventArgs e)
@@ -229,6 +237,14 @@ namespace FlowWheel.Core
             }
 
             if (!_isEnabled) return;
+
+            // Esc stops any active drag, inertia or reading mode without being swallowed:
+            // the key still reaches the foreground app (e.g. to close a menu or dialog).
+            if (isKeyDown && e.VkCode == 0x1B && _isActive)
+            {
+                StopAutoScroll();
+                return;
+            }
 
             if (isKeyDown && ConfigManager.Current.IsReadingModeEnabled && IsReadingModeHotkeyMatch(e.VkCode))
             {
@@ -505,13 +521,15 @@ namespace FlowWheel.Core
             // active sessions, and blocked apps always pass through untouched.
             if (e.Message == NativeMethods.WM_MOUSEWHEEL && ConfigManager.Current.SmoothWheelEnabled)
             {
+                var wheelTarget = _windowManager.CheckProcessState(e.Point);
                 bool intercept = !_isActive
                     && !NativeMethods.IsCtrlPressed()
                     && !NativeMethods.IsShiftPressed()
                     && !NativeMethods.IsAltPressed()
                     && !NativeMethods.IsWinPressed()
                     && !(ConfigManager.Current.DisableInFullscreen && _windowManager.IsForegroundFullscreen())
-                    && !_windowManager.CheckProcessState(e.Point).isBlocked;
+                    && !wheelTarget.isBlocked
+                    && wheelTarget.profile?.DisableSmoothWheel != true;
 
                 if (intercept)
                 {
@@ -881,17 +899,18 @@ namespace FlowWheel.Core
 
             Application.Current.Dispatcher.InvokeAsync(() =>
             {
-                if (_overlay == null) return;
+                var overlay = EnsureOverlay();
+                if (overlay == null) return;
 
-                _overlay.Left = SystemParameters.VirtualScreenLeft;
-                _overlay.Top = SystemParameters.VirtualScreenTop;
-                _overlay.Width = SystemParameters.VirtualScreenWidth;
-                _overlay.Height = SystemParameters.VirtualScreenHeight;
+                overlay.Left = SystemParameters.VirtualScreenLeft;
+                overlay.Top = SystemParameters.VirtualScreenTop;
+                overlay.Width = SystemParameters.VirtualScreenWidth;
+                overlay.Height = SystemParameters.VirtualScreenHeight;
 
-                GetOverlayLocalOrigin(_overlay, origin, out double logicalX, out double logicalY);
+                GetOverlayLocalOrigin(overlay, origin, out double logicalX, out double logicalY);
 
-                _overlay.ShowAnchor(logicalX, logicalY);
-                _overlay.SetReadingMode(true);
+                overlay.ShowAnchor(logicalX, logicalY);
+                overlay.SetReadingMode(true);
             });
 
             _engine.StartReadingMode(ConfigManager.Current.ReadingModeSpeed);
@@ -906,16 +925,17 @@ namespace FlowWheel.Core
 
             Application.Current.Dispatcher.InvokeAsync(() =>
             {
-                if (_overlay == null) return;
+                var overlay = EnsureOverlay();
+                if (overlay == null) return;
 
-                _overlay.Left = SystemParameters.VirtualScreenLeft;
-                _overlay.Top = SystemParameters.VirtualScreenTop;
-                _overlay.Width = SystemParameters.VirtualScreenWidth;
-                _overlay.Height = SystemParameters.VirtualScreenHeight;
+                overlay.Left = SystemParameters.VirtualScreenLeft;
+                overlay.Top = SystemParameters.VirtualScreenTop;
+                overlay.Width = SystemParameters.VirtualScreenWidth;
+                overlay.Height = SystemParameters.VirtualScreenHeight;
 
-                GetOverlayLocalOrigin(_overlay, origin, out double logicalX, out double logicalY);
+                GetOverlayLocalOrigin(overlay, origin, out double logicalX, out double logicalY);
 
-                _overlay.ShowAnchor(logicalX, logicalY);
+                overlay.ShowAnchor(logicalX, logicalY);
             });
 
             _engine.Start(origin);

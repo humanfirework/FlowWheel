@@ -4,8 +4,9 @@
                     xmlns:controls="clr-namespace:FlowWheel.UI.Controls">
 
     <!-- Hero banner illustration: original chibi mascot (transparent PNG, crisp on light & dark).
-         The in-app brand logo is the vector FlowWheelMark control (Core/BrandIconArt.cs),
-         so it stays sharp at every DPI and window size. -->
+         The in-app brand logo is the vector FlowWheelMark control (Core/BrandIconArt.cs,
+         the warm-cream "FlowWheel Flyer" with bold ink outline matching the overlay
+         character), so it stays sharp at every DPI and window size. -->
     <BitmapImage x:Key="HeroMascot" UriSource="pack://application:,,,/FlowWheel;component/Assets/icons/hero-mascot.png" DecodePixelWidth="380" CacheOption="OnLoad"/>
 
     <!-- ==================== FlowWheel icon set ====================

@@ -34,6 +34,7 @@ namespace FlowWheel.UI
         public UpdateWindow(UpdateManager.UpdateCheckResult result)
         {
             _result = result;
+            UiResources.EnsureLoaded(ConfigManager.Current.IsDarkMode);
             InitializeComponent();
 
             // Application.Current.MainWindow may still reference the already-closed splash

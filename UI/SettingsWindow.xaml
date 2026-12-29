@@ -46,7 +46,7 @@
                             <TextBlock Text="FlowWheel" FontFamily="{StaticResource DisplayFontFamily}"
                                        FontSize="19" FontWeight="SemiBold"
                                        Foreground="{DynamicResource Brush.Text.Primary}"/>
-                            <TextBlock x:Name="VersionLabel" Text="v1.9.0" FontFamily="{StaticResource ReadoutFontFamily}"
+                            <TextBlock x:Name="VersionLabel" Text="v1.9.1" FontFamily="{StaticResource ReadoutFontFamily}"
                                        FontSize="12" Foreground="{DynamicResource Brush.Text.Tertiary}" Margin="0,1,0,0"/>
                         </StackPanel>
                     </StackPanel>
@@ -404,6 +404,7 @@
                                 <RadioButton x:Name="RadioHoldDrag" GroupName="TriggerMode"
                                              Content="{DynamicResource RadioHoldDrag}"
                                              Style="{StaticResource SettingRadioStyle}" Margin="0,0,0,0"/>
+                                <TextBlock Text="{DynamicResource TipStopHint}" Style="{StaticResource SettingDescription}" Margin="0,10,0,0"/>
                             </StackPanel>
                         </Border>
 
@@ -1152,6 +1153,19 @@
                                     <Slider x:Name="ProfileDeadzoneSlider" Minimum="5" Maximum="50" Value="20"
                                             ValueChanged="ProfileDeadzoneSlider_ValueChanged"/>
                                 </StackPanel>
+
+                                <Grid Style="{StaticResource SettingRow}" Margin="0,14,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                                        <TextBlock Text="{DynamicResource LabelProfileDisableSmoothWheel}" Style="{StaticResource SettingLabel}"/>
+                                        <TextBlock Text="{DynamicResource DescProfileDisableSmoothWheel}" Style="{StaticResource SettingDescription}"/>
+                                    </StackPanel>
+                                    <controls:ToggleSwitch x:Name="ProfileDisableSmoothWheelToggle" Grid.Column="1" VerticalAlignment="Center"
+                                                          IsOnChanged="ProfileDisableSmoothWheelToggle_IsOnChanged"/>
+                                </Grid>
                             </StackPanel>
                         </Border>
                     </StackPanel>
@@ -1354,7 +1368,7 @@
                                 <Border Background="{DynamicResource Brush.Control.Background}"
                                         BorderBrush="{DynamicResource Brush.Control.Border}" BorderThickness="1"
                                         CornerRadius="10" Padding="10,3" Margin="0,8,0,0" HorizontalAlignment="Center">
-                                    <TextBlock x:Name="VersionText" Text="Version 1.9.0" FontSize="11"
+                                    <TextBlock x:Name="VersionText" Text="Version 1.9.1" FontSize="11"
                                                Foreground="{DynamicResource Brush.Text.Secondary}" HorizontalAlignment="Center"/>
                                 </Border>
                                 <TextBlock Text="{DynamicResource AppDescription}" FontSize="12.5"

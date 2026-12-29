@@ -180,6 +180,9 @@
     <!-- Tray Menu -->
     <s:String x:Key="TraySettings">设置</s:String>
     <s:String x:Key="TrayToggle">开启/暂停 自动滚屏</s:String>
+    <s:String x:Key="TraySmoothWheel">平滑滚轮</s:String>
+    <s:String x:Key="TrayFeelPresets">手感预设</s:String>
+    <s:String x:Key="TipStopHint">滚动中按 Esc 或鼠标左 / 右键可立即停止</s:String>
     <s:String x:Key="TrayExit">退出</s:String>
     <s:String x:Key="TrayRunning">FlowWheel (运行中)</s:String>
     <s:String x:Key="TrayPaused">FlowWheel (已暂停)</s:String>
@@ -207,6 +210,8 @@
     <s:String x:Key="DescProfileEditor">在上方列表中选中应用后，可为它单独配置滚动参数</s:String>
     <s:String x:Key="LabelProfileCustom">使用自定义参数</s:String>
     <s:String x:Key="DescProfileCustom">开启后该应用使用下面的独立速度与死区；在应用黑名单中会作为允许滚动的例外</s:String>
+    <s:String x:Key="LabelProfileDisableSmoothWheel">在此应用中禁用平滑滚轮</s:String>
+    <s:String x:Key="DescProfileDisableSmoothWheel">保持该应用的原生滚轮手感；不影响自动滚屏和其他应用，无需开启自定义参数也生效。</s:String>
 
     <!-- Smooth wheel & system theme -->
     <s:String x:Key="SectionSmoothWheel">平滑滚轮</s:String>

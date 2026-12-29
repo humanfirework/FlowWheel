@@ -30,7 +30,6 @@ namespace FlowWheel.UI
         private bool _allowClose;
         private bool _isDarkMode = false;
         private string _currentPage = "General";
-        private bool _isNavigating = false;
         private bool _isListening = false;
         private bool _isReadingModeListening = false;
         private bool _isToggleHotkeyListening = false;
@@ -59,6 +58,7 @@ namespace FlowWheel.UI
 
         public SettingsWindow(ScrollEngine engine, AutoScrollManager manager, WindowManager windowManager, MouseHook? mouseHook = null, KeyboardHook? keyboardHook = null)
         {
+            UiResources.EnsureLoaded(ConfigManager.Current.IsDarkMode);
             InitializeComponent();
             _engine = engine;
             _manager = manager;
@@ -507,11 +507,9 @@ namespace FlowWheel.UI
 
         private void NavigateTo(string page)
         {
-            if (PageGeneral == null || _isNavigating || _currentPage == page) return;
+            if (PageGeneral == null || _currentPage == page) return;
             if (page == "ConfigDiag") RefreshDiagnostics();
-            
-            _isNavigating = true;
-            
+
             // 确定导航方向（按注册表顺序，而不是硬编码数组）
             BuildNavRegistry();
             int oldIndex = -1, newIndex = -1;
@@ -520,109 +518,74 @@ namespace FlowWheel.UI
                 if (_navEntries[i].Key == _currentPage) oldIndex = i;
                 if (_navEntries[i].Key == page) newIndex = i;
             }
-            bool goingForward = newIndex > oldIndex;
+            bool goingForward = newIndex >= oldIndex;
             bool animate = SystemParameters.ClientAreaAnimation && IsVisible;
-            
-            // 获取当前和目标页面
-            var oldPage = GetPage(_currentPage);
+
             var newPage = GetPage(page);
-            
-            if (oldPage == null || newPage == null)
+            if (newPage == null) return;
+
+            // Collapse every other page before showing the target. The pages overlap in a
+            // single Grid; keeping old and new visible during a transition made the
+            // ScrollViewer measure both trees and jump its extent/scrollbar. A single-page
+            // slide + fade keeps the layout stable and allows rapid clicks to interrupt
+            // the previous animation instead of being dropped.
+            foreach (var entry in _navEntries)
             {
-                _isNavigating = false;
-                return;
+                var other = entry.Page;
+                if (other == null || ReferenceEquals(other, newPage)) continue;
+                other.BeginAnimation(OpacityProperty, null);
+                other.Opacity = 1;
+                other.Visibility = Visibility.Collapsed;
+                if (other.RenderTransform is TranslateTransform oldTransform)
+                {
+                    oldTransform.BeginAnimation(TranslateTransform.XProperty, null);
+                    oldTransform.BeginAnimation(TranslateTransform.YProperty, null);
+                    oldTransform.X = 0;
+                    oldTransform.Y = 0;
+                }
             }
-            
-            // 准备新页面位置
-            var slideOffset = 18.0;
-            if (goingForward)
+
+            var transform = newPage.RenderTransform as TranslateTransform;
+            if (transform == null || transform.IsFrozen)
             {
-                newPage.RenderTransform = new TranslateTransform(slideOffset, 8);
-                newPage.Opacity = 0;
+                transform = new TranslateTransform();
+                newPage.RenderTransform = transform;
             }
-            else
-            {
-                newPage.RenderTransform = new TranslateTransform(-slideOffset, 8);
-                newPage.Opacity = 0;
-            }
-            
+            transform.BeginAnimation(TranslateTransform.XProperty, null);
+            transform.BeginAnimation(TranslateTransform.YProperty, null);
+            newPage.BeginAnimation(OpacityProperty, null);
+            // Base values are the settled state; animations stop at completion so rapid
+            // navigation never leaves a stale offset behind.
+            transform.X = 0;
+            transform.Y = 0;
+            newPage.Opacity = 1;
             newPage.Visibility = Visibility.Visible;
-            ContentScroller.ScrollToVerticalOffset(0);
-            if (!animate)
-            {
-                oldPage.Visibility = Visibility.Collapsed;
-                newPage.RenderTransform = new TranslateTransform(0, 0);
-                oldPage.RenderTransform = new TranslateTransform(0, 0);
-                oldPage.Opacity = 1;
-                newPage.Opacity = 1;
-                _currentPage = page;
-                UpdatePageHeader();
-                UpdateActiveNavigation();
-                _isNavigating = false;
-                return;
-            }
-            
-            // 创建动画
-            var duration = TimeSpan.FromMilliseconds(170);
-            var ease = new QuadraticEase { EasingMode = EasingMode.EaseOut };
-            
-            // 旧页面滑出动画
-            var oldSlideOut = new DoubleAnimation
-            {
-                To = goingForward ? -slideOffset : slideOffset,
-                Duration = duration,
-                EasingFunction = ease
-            };
-            
-            var oldFadeOut = new DoubleAnimation
-            {
-                To = 0,
-                Duration = duration,
-                EasingFunction = ease
-            };
-            
-            // 新页面滑入动画
-            var newSlideIn = new DoubleAnimation
-            {
-                To = 0,
-                Duration = duration,
-                EasingFunction = ease
-            };
-            
-            var newFadeIn = new DoubleAnimation
-            {
-                To = 1,
-                Duration = duration,
-                EasingFunction = ease
-            };
-            
-            // 动画完成后清理
-            oldSlideOut.Completed += (s, e) =>
-            {
-                oldPage.Visibility = Visibility.Collapsed;
-                oldPage.RenderTransform = new TranslateTransform(0, 0);
-                oldPage.Opacity = 1;
-                // Layout has now settled on the new page's height — make sure we start at the top.
-                ContentScroller.ScrollToVerticalOffset(0);
-                _isNavigating = false;
-            };
-            
-            // 启动动画
-            if (oldPage.RenderTransform is TranslateTransform oldTransform)
-            {
-                oldTransform.BeginAnimation(TranslateTransform.XProperty, oldSlideOut);
-            }
-            oldPage.BeginAnimation(OpacityProperty, oldFadeOut);
-            
-            if (newPage.RenderTransform is TranslateTransform newTransform)
-            {
-                newTransform.BeginAnimation(TranslateTransform.XProperty, newSlideIn);
-            }
-            newPage.BeginAnimation(OpacityProperty, newFadeIn);
-            
             _currentPage = page;
             UpdatePageHeader();
             UpdateActiveNavigation();
+
+            if (!animate)
+            {
+                ContentScroller.ScrollToVerticalOffset(0);
+                return;
+            }
+
+            const double slideOffset = 14.0;
+            TimeSpan duration = TimeSpan.FromMilliseconds(150);
+            var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+            double fromX = goingForward ? slideOffset : -slideOffset;
+
+            transform.BeginAnimation(TranslateTransform.XProperty,
+                new DoubleAnimation(fromX, 0, duration) { EasingFunction = ease, FillBehavior = FillBehavior.Stop });
+            transform.BeginAnimation(TranslateTransform.YProperty,
+                new DoubleAnimation(6, 0, duration) { EasingFunction = ease, FillBehavior = FillBehavior.Stop });
+            var fadeIn = new DoubleAnimation(0, 1, duration) { EasingFunction = ease, FillBehavior = FillBehavior.Stop };
+            fadeIn.Completed += (s, e) =>
+            {
+                if (_currentPage == page) ContentScroller.ScrollToVerticalOffset(0);
+            };
+            newPage.BeginAnimation(OpacityProperty, fadeIn);
+            ContentScroller.ScrollToVerticalOffset(0);
         }
 
         private void UpdatePageHeader()
@@ -1053,11 +1016,36 @@ namespace FlowWheel.UI
             ProfileCustomToggle.IsOn = profile.UseCustomSettings;
             ProfileSensitivitySlider.Value = profile.Sensitivity;
             ProfileDeadzoneSlider.Value = profile.Deadzone;
+            ProfileDisableSmoothWheelToggle.IsOn = profile.DisableSmoothWheel;
             ProfileSensitivityValueText.Text = $"{profile.Sensitivity:F1}x";
             ProfileDeadzoneValueText.Text = $"{profile.Deadzone}px";
             _isLoadingProfileEditor = false;
 
             UpdateProfileEditorEnabled();
+        }
+
+        /// <summary>
+        /// Re-syncs the motion controls after a preset was applied from outside (tray menu)
+        /// so the open Settings window never shows stale slider/curve values.
+        /// </summary>
+        public void RefreshMotionFromConfig()
+        {
+            if (!Dispatcher.CheckAccess())
+            {
+                Dispatcher.BeginInvoke(new Action(RefreshMotionFromConfig));
+                return;
+            }
+            _isInitializing = true;
+            try
+            {
+                ApplyConfigToControls();
+                RefreshCurveControls();
+            }
+            finally
+            {
+                _isInitializing = false;
+            }
+            if (FeelPresetStatusText != null) FeelPresetStatusText.Text = "";
         }
 
         private void UpdateProfileEditorEnabled()
@@ -1102,6 +1090,17 @@ namespace FlowWheel.UI
                 if (ProfileDeadzoneValueText != null)
                     ProfileDeadzoneValueText.Text = $"{profile.Deadzone}px";
                 ConfigManager.DebouncedSave();
+            }
+        }
+
+        private void ProfileDisableSmoothWheelToggle_IsOnChanged(object sender, RoutedPropertyChangedEventArgs<bool> e)
+        {
+            if (_isInitializing) return;
+            if (_isLoadingProfileEditor) return;
+            if (BlacklistList.SelectedItem is AppProfile profile)
+            {
+                profile.DisableSmoothWheel = e.NewValue;
+                ConfigManager.Save();
             }
         }
 
