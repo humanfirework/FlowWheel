@@ -30,9 +30,10 @@
 | **Middle-click to start** | Press the middle mouse button (or a custom XButton / keyboard key) to place an anchor, then move the pointer to control direction and speed. Press again or release to fling into inertia. |
 | **Real smooth inertia** | Displacement drives continuous velocity; release speed is measured from recent pointer samples. Tune friction, response time, soft start, axis lock and max speed; choose linear, exponential, logarithmic, sigmoid or a custom curve. |
 | **Smooth wheel & reading mode** | Turn notches into eased animations, or enable Reading mode (`Ctrl+Alt+R` by default) for hands-free scrolling with live wheel speed control. |
-| **Per-app control** | Blacklist / whitelist rules, per-app sensitivity and dead zone, multi-monitor sync (experimental), and clear warnings for elevated targets. |
-| **Native Fluent UI** | Built with C# / WPF / .NET 10 and [WPF-UI](https://github.com/lepoco/wpfui): Mica backdrop, light / dark / follow-system themes, vector brand icon, custom icon set, and full Chinese / English UI. |
-| **Local, private, open** | Settings stay on your PC — no account, telemetry or usage uploads. MIT licensed, with 29 regression check groups and automated release builds. |
+| **Per-app control** | Blacklist / whitelist rules, per-app sensitivity and dead zone, per-app Smooth Wheel opt-out, multi-monitor sync (experimental), and clear warnings for elevated targets. |
+| **Native Fluent UI** | Built with C# / WPF / .NET 10 and [WPF-UI](https://github.com/lepoco/wpfui): Mica backdrop, light / dark / follow-system themes, FlowWheel Flyer vector mark, custom icon set, and full Chinese / English UI. |
+| **Lightweight while idle** | The tray-only path does not pre-create the full-screen overlay or load WPF-UI Fluent dictionaries. Releases ship both a **standard small build** and a **low-memory build** (~200MB idle RAM). |
+| **Local, private, open** | Settings stay on your PC — no account, telemetry or usage uploads. MIT licensed, with 31 regression check groups and dual-build automated releases. |
 
 ## Screenshots
 
@@ -48,21 +49,13 @@
 
 | Configuration & diagnostics | About |
 | --- | --- |
-| ![Configuration and diagnostics](docs/previews/round6-configdiag.png) | ![About FlowWheel](docs/previews/round6-about.png) |
-
-| Update dialog · Dark | Update dialog · Light |
-| --- | --- |
-| ![Update dialog — dark](docs/previews/round8-update-dark.png) | ![Update dialog — light](docs/previews/round8-update-light.png) |
-
-<p align="center">
-  <img src="docs/previews/splash-redesign.png" alt="Startup splash — light / dark" width="92%">
-</p>
+| ![Configuration and diagnostics](docs/previews/round9-configdiag.png) | ![About FlowWheel](docs/previews/round9-about.png) |
 
 <p align="center">
   <img src="docs/previews/overlay-spring-8way.png" alt="Overlay mascot on light and dark backgrounds" width="430">
 </p>
 
-All screenshots are from the running Windows client at 125% scaling. The vector overlay mascot looks toward the drag direction, tilts, flaps its wings and lights up gem arrows; you can also replace it with your own PNG / JPG icon.
+All screenshots are from the running v1.9.1 Windows client at 125% scaling. The vector overlay mascot looks toward the drag direction, tilts, flaps its wings and lights up gem arrows; you can also replace it with your own PNG / JPG icon.
 
 ## Core features
 
@@ -195,18 +188,19 @@ FlowWheel (C# · WPF · .NET 10)
 ├─ Core/                  AutoScrollManager · ScrollEngine · SyncScrollManager
 │                         ConfigManager · WindowManager · AccelerationCurve
 │                         SmoothWheelDamper · PerformanceTuning · BrandIconArt
-│                         UpdateManager · ThemeManager · LanguageManager · UrlHelper
+│                         UiResources (on-demand Fluent resources) · UpdateManager
+│                         ThemeManager · LanguageManager · UrlHelper
 ├─ Platform (Core/)       MouseHook · KeyboardHook · NativeMethods · PrivilegeHelper
 ├─ Themes/                Light / Dark palettes and Fluent control styles
 ├─ Resources/Languages/   zh-CN · en-US (matching keys)
-├─ tests/FlowWheel.Checks 29 headless regression check groups
+├─ tests/FlowWheel.Checks 31 headless regression check groups
 └─ tools/                 Icon generation and ICO packing tools
 ```
 
 - **Scroll engine**: high-resolution `Stopwatch` loop at 30 / 60 / 120 Hz; wheel input via `SendInput`; pointer displacement vector and acceleration curve produce velocity; release velocity is estimated from recent pointer samples for inertia.
 - **Input hooks**: low-level mouse / keyboard hooks stay lightweight; a watchdog reinstalls hooks only after sleep / session switch or when the pointer actually moved while hooks stayed silent.
 - **Config**: `System.Text.Json` with atomic writes, normalisation and backup-before-overwrite on import.
-- **Release**: GitHub Actions builds a self-contained single-file win-x64 package on `v*` tags, creates a GitHub Release, and updates the Scoop manifest version and SHA256 automatically.
+- **Release**: GitHub Actions builds two self-contained single-file win-x64 packages on `v*` tags — the compressed standard small build and the uncompressed low-memory build — creates a GitHub Release with both assets, and updates the Scoop manifest version and SHA256 for the standard build.
 
 Design and verification notes:
 
@@ -234,12 +228,18 @@ dotnet build FlowWheel.csproj -c Debug
 # Run in development mode
 dotnet run --project FlowWheel.csproj -c Debug
 
-# Run regression checks (29 groups)
+# Run regression checks (31 groups)
 dotnet run --project tests/FlowWheel.Checks/FlowWheel.Checks.csproj -c Debug
 
-# Publish a self-contained single file locally (outputs to ./publish)
+# Low-memory build: uncompressed single file (outputs to ./publish-low-memory)
 dotnet publish FlowWheel.csproj -c Release -r win-x64 --self-contained true `
-  -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o ./publish
+  -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
+  -p:EnableCompressionInSingleFile=false -o ./publish-low-memory
+
+# Standard small build: compressed single file (outputs to ./publish)
+dotnet publish FlowWheel.csproj -c Release -r win-x64 --self-contained true `
+  -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
+  -p:EnableCompressionInSingleFile=true -o ./publish
 ```
 
 ## Contributing

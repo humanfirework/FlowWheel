@@ -30,9 +30,10 @@
 | **中键即用** | 按下鼠标中键（或自定义 XButton / 键盘按键）放置滚动锚点，移动鼠标即可控制方向与速度；再次按下松手或直接松开触发键，滑动会带着惯性继续滑行。 |
 | **真正的平滑惯性** | 不是简单的按帧滚轮：拖动按位移向量连续调速，松手按真实甩动速度计算惯性，可调摩擦、响应时间、软启动、轴锁定与最大速度；内置线性 / 指数 / 对数 / S 曲线 / 自定义曲线。 |
 | **平滑滚轮与阅读模式** | 普通滚轮可以变成缓出动画；阅读模式按 `Ctrl+Alt+R` 自动持续滚动，滚动滚轮实时调速，适合长文与网页阅读。 |
-| **按应用定制** | 黑名单 / 白名单；可为单个应用开启独立灵敏度与死区；支持多显示器与相邻窗口的同步滚动（实验性）。 |
-| **原生 Fluent 界面** | C# / WPF / .NET 10 构建，使用 [WPF-UI](https://github.com/lepoco/wpfui)，支持 Mica 背景、浅色 / 深色 / 跟随系统、矢量品牌图标与自绘图标体系、完整中文 / English 双语。 |
-| **本地、私密、开源** | 配置全部保存在本机；无账号、无遥测、无使用数据上传；MIT 协议开源，附带 29 组回归检查与自动构建发布流程。 |
+| **按应用定制** | 黑名单 / 白名单；可为单个应用开启独立灵敏度与死区，或单独禁用平滑滚轮；支持多显示器与相邻窗口的同步滚动（实验性）。 |
+| **原生 Fluent 界面** | C# / WPF / .NET 10 构建，使用 [WPF-UI](https://github.com/lepoco/wpfui)，支持 Mica 背景、浅色 / 深色 / 跟随系统、FlowWheel Flyer 矢量图标与自绘图标体系、完整中文 / English 双语。 |
+| **轻量驻留** | 托盘待机不预建全屏悬浮层，也不加载 WPF-UI 的 Fluent 资源；Release 同时提供**小体积版**和**低内存版**，低内存版空载约 200MB。 |
+| **本地、私密、开源** | 配置全部保存在本机；无账号、无遥测、无使用数据上传；MIT 协议开源，附带 31 组回归检查与双版本自动构建发布流程。 |
 
 ## 界面预览
 
@@ -48,21 +49,13 @@
 
 | 配置与诊断 | 关于 FlowWheel |
 | --- | --- |
-| ![配置与诊断](docs/previews/round6-configdiag.png) | ![关于](docs/previews/round6-about.png) |
-
-| 更新界面 · 深色 | 更新界面 · 浅色 |
-| --- | --- |
-| ![更新界面 · 深色](docs/previews/round8-update-dark.png) | ![更新界面 · 浅色](docs/previews/round8-update-light.png) |
-
-<p align="center">
-  <img src="docs/previews/splash-redesign.png" alt="启动画面 · 浅色 / 深色" width="92%">
-</p>
+| ![配置与诊断](docs/previews/round9-configdiag.png) | ![关于 FlowWheel](docs/previews/round9-about.png) |
 
 <p align="center">
   <img src="docs/previews/overlay-spring-8way.png" alt="悬浮小精灵在亮色与深色背景下的状态" width="430">
 </p>
 
-截图均为实际运行的 Windows 客户端窗口（125% 缩放）。悬浮层小精灵会跟随拖拽方向转动眼睛、倾斜、扇翅并点亮对应方向的宝石箭头；也可以替换为自定义 PNG / JPG 图标。
+截图均为 v1.9.1 实际运行的 Windows 客户端窗口（125% 缩放）。悬浮层小精灵会跟随拖拽方向转动眼睛、倾斜、扇翅并点亮对应方向的宝石箭头；也可以替换为自定义 PNG / JPG 图标。
 
 ## 核心功能
 
@@ -195,18 +188,19 @@ FlowWheel (C# · WPF · .NET 10)
 ├─ Core/                  AutoScrollManager · ScrollEngine · SyncScrollManager
 │                         ConfigManager · WindowManager · AccelerationCurve
 │                         SmoothWheelDamper · PerformanceTuning · BrandIconArt
-│                         UpdateManager · ThemeManager · LanguageManager · UrlHelper
+│                         UiResources（按需加载 Fluent 资源）· UpdateManager
+│                         ThemeManager · LanguageManager · UrlHelper
 ├─ Platform (Core/)       MouseHook · KeyboardHook · NativeMethods · PrivilegeHelper
 ├─ Themes/                Light / Dark 配色与 Fluent 控件样式
 ├─ Resources/Languages/   zh-CN · en-US（键完全对齐）
-├─ tests/FlowWheel.Checks 29 组无头回归检查
+├─ tests/FlowWheel.Checks 31 组无头回归检查
 └─ tools/                 图标生成与 ICO 打包工具
 ```
 
 - **滚动引擎**：基于 `Stopwatch` 的高精度循环，可调 30 / 60 / 120 Hz；`SendInput` 发送滚轮事件；指针位移向量与加速度曲线计算速度；松手用最近样本估算真实甩动速度生成惯性。
 - **输入钩子**：低级鼠标 / 键盘钩子只做轻量判定；看门狗仅在系统唤醒 / 会话切换 / 实际移动但钩子长时间无事件时重装钩子。
 - **配置**：`System.Text.Json` + 原子写入 + 归一化；导入时保留旧配置备份。
-- **发布**：GitHub Actions 在 `v*` 标签上构建自包含单文件 win-x64 包、创建 Release、并自动更新 Scoop manifest 的版本与 SHA256。
+- **发布**：GitHub Actions 在 `v*` 标签上同时构建**压缩单文件的小体积版**和**未压缩单文件的低内存版**两个 win-x64 自包含包，创建带双资产的 GitHub Release，并自动更新 Scoop manifest 的版本与小体积版 SHA256。
 
 更多设计与验证记录：
 
@@ -234,12 +228,18 @@ dotnet build FlowWheel.csproj -c Debug
 # 开发模式运行
 dotnet run --project FlowWheel.csproj -c Debug
 
-# 运行回归检查（29 组）
+# 运行回归检查（31 组）
 dotnet run --project tests/FlowWheel.Checks/FlowWheel.Checks.csproj -c Debug
 
-# 本地发布自包含单文件（输出到 ./publish）
+# 低内存版：未压缩单文件（输出到 ./publish-low-memory）
 dotnet publish FlowWheel.csproj -c Release -r win-x64 --self-contained true `
-  -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o ./publish
+  -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
+  -p:EnableCompressionInSingleFile=false -o ./publish-low-memory
+
+# 小体积版：压缩单文件（输出到 ./publish）
+dotnet publish FlowWheel.csproj -c Release -r win-x64 --self-contained true `
+  -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
+  -p:EnableCompressionInSingleFile=true -o ./publish
 ```
 
 ## 参与贡献
