@@ -283,6 +283,17 @@
 - 新回归第4组 `unreadable config is backed up before any overwrite`：只在临时 override 路径写入非法 JSON，调用真实 `Load()` 后确认 `.bak` 存在且字节内容与原文一致；再调用 `Save()` 后确认备份未被覆盖。全部 **17组PASS**、`CHECKS_OK: 17 groups passed.`。
 - 用户 AppData 未触碰；测试临时目录清理。Debug构建0错误12原有警告，未真实破坏用户配置做恢复测试。
 
+## 第三十三轮：v1.9.2 —— 按住拖拽「松手即停」、触发模式说明与性能优化
+
+- **Issue #18：新增「松手即停」**。`AppConfig` 增加 `StopOnRelease`（bool，默认 `false`，旧配置缺字段时为 `false`，行为不变）；`ScrollEngine.ReleaseDrag(bool stopImmediately = false)` 在 `true` 时跳过甩动速度估算与惯性分支，直接走原「停归零 → 触发 `Stopped`」路径，不发 `InertiaReleased`；`AutoScrollManager` 的 5 个按住拖拽松手入口都传入该开关（键盘松键、鼠标配对松键、延时启动触发后的松键、鼠标松键、`_pendingRelease`），「点击切换」的第二次按下仍默认带惯性。
+- **设置界面**：选中「按住拖拽」时才显示「松手即停」开关，并给「点击切换」「按住拖拽」各补一行行为说明；诊断页触发方式显示「按住拖拽 · 松手即停」；新增 4 个 zh-CN / en-US 资源键（295/295 对齐）。
+- **性能优化 1：钩子回调复用事件参数**。`MouseHook.HookCallback` 与 `KeyboardHook.HookCallback` 原来每收到一个事件就 `new` 一个 `MouseEventArgs` / `KeyboardEventArgs`；空闲时透传的每一次鼠标移动（1000 Hz 鼠标下每秒可达数百次）都会产生一次堆分配。现在各自复用一个实例并在每次回调前 `Reset(...)` 重置坐标 / 键码与 `Handled=false`（低层钩子回调在钩子线程上串行派发、订阅者同步处理，无重入）。
+- **性能优化 2：同步滚动快照**。`SyncScrollManager.UpdateTargets` 在拖动开始时发布不可变 `TargetWindow[]` 快照，`Scroll()` 直接读引用，去掉每帧 `List.ToArray()` 分配。
+- **小修复**：`AppConfig.SmoothWheelDuration` 属性上限由 400 改为 300，与 `Normalize()` 和设置滑块一致，避免保存 301–400ms 后被重新加载截断。
+- **回归检查**：新增第 32 组 `stop-on-release halts immediately while default still glides`（默认值、导出/导入、immediate 停止且无惯性事件、默认仍进入惯性）与第 33 组 `hook callbacks reuse event args and clear Handled each time`（反射调用真实钩子回调两次，断言同一实例、字段更新、Handled 不残留）。Debug / Release 构建均 0 错误（20 条既有 trimming 提示）；`CHECKS_OK: 33 groups passed.`。
+- **冒烟**：Debug 启动后进程存活且响应正常，触发单实例事件打开「FlowWheel 设置」窗口；测试后恢复原配置。未用物理鼠标 / 键盘人工体验「松手即停」；未量化 CPU / GC 前后数值，只记录为结构性去除热路径分配。
+- 文档：新增 [RELEASE-V1.9.2.md](RELEASE-V1.9.2.md)，中英文 README 补充「松手即停」与 33 组回归说明，版本号升至 1.9.2 / 1.9.2.0。
+
 ## 没做/未证明
 
 - 没有实测 Windows 全局中键钩子在各类应用里的整条输入—滚动—松手链路；本轮仅验证真实浮层窗口的脚本化输入状态与正常启动/打开设置。动效预览是脚本输入，不是真人手速或帧率基准。

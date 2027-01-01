@@ -12,9 +12,11 @@ namespace FlowWheel.Core
             public NativeMethods.POINT Center;
         }
 
-        private readonly List<TargetWindow> _targets = new List<TargetWindow>();
-        // Guards _targets: UpdateTargets runs on the hook thread while Scroll runs on the
-        // engine loop thread, so the list is built off to the side and swapped in as a whole.
+        // Immutable snapshot rebuilt at drag start. The scroll loop reads the reference
+        // directly instead of copying the list with ToArray() on every scroll frame.
+        private volatile TargetWindow[] _targets = Array.Empty<TargetWindow>();
+        // Guards publishing the snapshot: UpdateTargets runs on the hook thread while Scroll
+        // runs on the engine loop thread.
         private readonly object _targetsLock = new object();
         private const uint WM_MOUSEHWHEEL = 0x020E;
         private const int ProbeDistance = 100;
@@ -63,8 +65,7 @@ namespace FlowWheel.Core
 
             lock (_targetsLock)
             {
-                _targets.Clear();
-                _targets.AddRange(discovered);
+                _targets = discovered.ToArray();
             }
         }
 
@@ -114,12 +115,8 @@ namespace FlowWheel.Core
 
         public void Scroll(int delta, bool isHorizontal)
         {
-            TargetWindow[] snapshot;
-            lock (_targetsLock)
-            {
-                if (_targets.Count == 0) return;
-                snapshot = _targets.ToArray();
-            }
+            TargetWindow[] snapshot = _targets;
+            if (snapshot.Length == 0) return;
 
             uint msg = isHorizontal ? WM_MOUSEHWHEEL : NativeMethods.WM_MOUSEWHEEL;
             // High-order word is the signed 16-bit wheel delta; clamp so high boost speeds

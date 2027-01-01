@@ -175,6 +175,14 @@ namespace FlowWheel.Core
             get => _triggerMode; 
             set => SetField(ref _triggerMode, value); 
         }
+
+        // 按住拖拽（Hold）模式下，松开触发键立即停止，不按甩动速度进入惯性滑行。
+        private bool _stopOnRelease = false;
+        public bool StopOnRelease
+        {
+            get => _stopOnRelease;
+            set => SetField(ref _stopOnRelease, value);
+        }
         
         private bool _isEnabled = true;
         public bool IsEnabled 
@@ -456,7 +464,7 @@ namespace FlowWheel.Core
         public int SmoothWheelDuration
         {
             get => _smoothWheelDuration;
-            set => SetField(ref _smoothWheelDuration, Math.Clamp(value, 60, 400));
+            set => SetField(ref _smoothWheelDuration, Math.Clamp(value, 60, 300));
         }
 
         // Follow the OS light/dark theme instead of the manual dark-mode switch

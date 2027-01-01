@@ -1,5 +1,7 @@
+using System.Diagnostics;
 using System.IO;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using System.Windows.Automation.Provider;
@@ -54,6 +56,8 @@ internal static class Program
                 Run("update notes render into a native FlowDocument safely", UpdateNotesFlowDocument);
                 Run("overlay is created lazily and Esc stops active scrolling", LazyOverlayAndEscStop);
                 Run("per-app profile smooth-wheel exclusion persists", PerAppSmoothWheelExclusion);
+                Run("stop-on-release halts immediately while default still glides", StopOnReleaseBehavior);
+                Run("hook callbacks reuse event args and clear Handled each time", HookEventArgsReuse);
                 Console.WriteLine($"CHECKS_OK: {_passed} groups passed.");
             }
             catch (Exception ex)
@@ -940,6 +944,137 @@ internal static class Program
             cfg.AppProfiles.RemoveAll(p => p.ProcessName.Equals(name, StringComparison.OrdinalIgnoreCase));
             ConfigManager.Save();
             try { File.Delete(export); } catch { }
+        }
+    }
+
+    private static void StopOnReleaseBehavior()
+    {
+        // Off by default: existing configs and the old glide-on-release behaviour stay intact.
+        var fresh = new AppConfig();
+        Expect(!fresh.StopOnRelease, "stop-on-release should default to off");
+        fresh.StopOnRelease = true;
+        fresh.Normalize();
+        Expect(fresh.StopOnRelease, "stop-on-release flag was lost during normalization");
+
+        string path = ConfigManager.ConfigPathOverride ?? throw new Exception("checks are not using an isolated config path");
+        string dir = Path.GetDirectoryName(path)!;
+        Expect(dir.StartsWith(Path.Combine(Path.GetTempPath(), "FlowWheel.Checks-"), StringComparison.OrdinalIgnoreCase),
+            "refusing to write outside test directory");
+        var c = ConfigManager.Current;
+        c.StopOnRelease = true;
+        ConfigManager.Save();
+        string export = Path.Combine(dir, "stop-on-release.json");
+        Expect(ConfigManager.ExportTo(export, out string error), "export failed: " + error);
+        c.StopOnRelease = false;
+        Expect(ConfigManager.ImportFrom(export, out error), "import failed: " + error);
+        Expect(c.StopOnRelease, "stop-on-release flag did not survive export/import");
+        c.StopOnRelease = false;
+        ConfigManager.Save();
+
+        var flags = BindingFlags.NonPublic | BindingFlags.Instance;
+        var stateProp = typeof(ScrollEngine).GetProperty("CurrentState")!;
+        var runningField = typeof(ScrollEngine).GetField("_isRunning", flags)!;
+        var pushSample = typeof(ScrollEngine).GetMethod("PushVelocitySample", flags)!;
+
+        ScrollEngine PrepareFlick()
+        {
+            var engine = new ScrollEngine();
+            engine.ApplyConfig(new AppConfig { SoftStartRange = 0 });
+            stateProp.SetValue(engine, ScrollState.Dragging);
+            runningField.SetValue(engine, true);
+            long now = Stopwatch.GetTimestamp();
+            long freq = Stopwatch.Frequency;
+            pushSample.Invoke(engine, new object[] { new NativeMethods.POINT { x = 0, y = 0 }, now - freq / 50 });
+            pushSample.Invoke(engine, new object[] { new NativeMethods.POINT { x = 0, y = 120 }, now });
+            return engine;
+        }
+
+        var immediate = PrepareFlick();
+        int stopped = 0, inertia = 0;
+        immediate.Stopped += (_, _) => stopped++;
+        immediate.InertiaReleased += (_, _) => inertia++;
+        immediate.ReleaseDrag(stopImmediately: true);
+        Expect(immediate.CurrentState == ScrollState.Idle && stopped == 1 && inertia == 0,
+            "immediate release did not stop without inertia");
+
+        var glide = PrepareFlick();
+        int stopped2 = 0, inertia2 = 0;
+        glide.Stopped += (_, _) => stopped2++;
+        glide.InertiaReleased += (_, _) => inertia2++;
+        glide.ReleaseDrag();
+        Expect(glide.CurrentState == ScrollState.InertialScrolling && inertia2 == 1 && stopped2 == 0,
+            "default release no longer glides with inertia");
+        glide.Stop();
+    }
+
+    private static void HookEventArgsReuse()
+    {
+        var mouse = new MouseHook();
+        var keyboard = new KeyboardHook();
+        try
+        {
+            var flags = BindingFlags.NonPublic | BindingFlags.Instance;
+            var mouseCallback = typeof(MouseHook).GetMethod("HookCallback", flags)!;
+            var keyboardCallback = typeof(KeyboardHook).GetMethod("HookCallback", flags)!;
+
+            var mouseSeen = new List<MouseEventArgs>();
+            int secondHandled = -1;
+            mouse.MouseEvent += (_, e) =>
+            {
+                mouseSeen.Add(e);
+                if (mouseSeen.Count == 1) e.Handled = true;
+                else secondHandled = e.Handled ? 1 : 0;
+            };
+            var ms = new NativeMethods.MSLLHOOKSTRUCT { pt = new NativeMethods.POINT { x = 12, y = 34 } };
+            IntPtr msPtr = Marshal.AllocHGlobal(Marshal.SizeOf<NativeMethods.MSLLHOOKSTRUCT>());
+            try
+            {
+                Marshal.StructureToPtr(ms, msPtr, false);
+                mouseCallback.Invoke(mouse, new object[] { 0, (IntPtr)NativeMethods.WM_MOUSEMOVE, msPtr });
+                ms.pt = new NativeMethods.POINT { x = 56, y = 78 };
+                Marshal.StructureToPtr(ms, msPtr, false);
+                mouseCallback.Invoke(mouse, new object[] { 0, (IntPtr)NativeMethods.WM_MOUSEMOVE, msPtr });
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(msPtr);
+            }
+            Expect(mouseSeen.Count == 2 && ReferenceEquals(mouseSeen[0], mouseSeen[1]),
+                "mouse hook allocated a new event args per callback");
+            Expect(mouseSeen[1].Point.x == 56 && mouseSeen[1].Point.y == 78 && secondHandled == 0,
+                "reused mouse args leaked Handled state or stale coordinates");
+
+            var keySeen = new List<KeyboardEventArgs>();
+            int secondKeyHandled = -1;
+            keyboard.KeyboardEvent += (_, e) =>
+            {
+                keySeen.Add(e);
+                if (keySeen.Count == 1) e.Handled = true;
+                else secondKeyHandled = e.Handled ? 1 : 0;
+            };
+            var ks = new NativeMethods.KBDLLHOOKSTRUCT { vkCode = (uint)'A' };
+            IntPtr ksPtr = Marshal.AllocHGlobal(Marshal.SizeOf<NativeMethods.KBDLLHOOKSTRUCT>());
+            try
+            {
+                Marshal.StructureToPtr(ks, ksPtr, false);
+                keyboardCallback.Invoke(keyboard, new object[] { 0, (IntPtr)NativeMethods.WM_KEYDOWN, ksPtr });
+                ks.vkCode = (uint)'B';
+                Marshal.StructureToPtr(ks, ksPtr, false);
+                keyboardCallback.Invoke(keyboard, new object[] { 0, (IntPtr)NativeMethods.WM_KEYDOWN, ksPtr });
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(ksPtr);
+            }
+            Expect(keySeen.Count == 2 && ReferenceEquals(keySeen[0], keySeen[1]),
+                "keyboard hook allocated a new event args per callback");
+            Expect(keySeen[1].VkCode == 'B' && secondKeyHandled == 0,
+                "reused keyboard args leaked Handled state or stale virtual key");
+        }
+        finally
+        {
+            mouse.Dispose();
+            keyboard.Dispose();
         }
     }
 }

@@ -271,7 +271,7 @@ namespace FlowWheel.Core
                     {
                         if (_engine.CurrentState == ScrollState.Dragging)
                         {
-                            _engine.ReleaseDrag();
+                            _engine.ReleaseDrag(ConfigManager.Current.StopOnRelease);
                             Application.Current.Dispatcher.InvokeAsync(() => _overlay?.HideAnchor());
                         }
                         else
@@ -459,7 +459,8 @@ namespace FlowWheel.Core
                     _isDragging = false;
                     if (_engine != null && modeOnRelease == "Hold")
                     {
-                        _engine.ReleaseDrag();
+                        // 按住拖拽松手：开启「松手即停」时跳过惯性，直接停止。
+                        _engine.ReleaseDrag(ConfigManager.Current.StopOnRelease);
                         Application.Current?.Dispatcher.InvokeAsync(() => _overlay?.HideAnchor());
                     }
                 }
@@ -658,7 +659,7 @@ namespace FlowWheel.Core
                                 if (_isDragging)
                                 {
                                     _isDragging = false;
-                                    _engine.ReleaseDrag();
+                                    _engine.ReleaseDrag(ConfigManager.Current.StopOnRelease);
                                     Application.Current.Dispatcher.InvokeAsync(() => _overlay?.HideAnchor());
                                 }
                                 else
@@ -687,7 +688,7 @@ namespace FlowWheel.Core
                 if (mode == "Hold" && _isDragging)
                 {
                     _isDragging = false;
-                    _engine.ReleaseDrag();
+                    _engine.ReleaseDrag(ConfigManager.Current.StopOnRelease);
 
                     Application.Current.Dispatcher.InvokeAsync(() => _overlay?.HideAnchor());
                     e.Handled = true;
@@ -948,7 +949,7 @@ namespace FlowWheel.Core
                 _isDragging = false;
                 _holdMouseActive = false;
                 _holdKeyActive = false;
-                _engine.ReleaseDrag();
+                _engine.ReleaseDrag(ConfigManager.Current.StopOnRelease);
                 Application.Current.Dispatcher.InvokeAsync(() => _overlay?.HideAnchor());
             }
         }

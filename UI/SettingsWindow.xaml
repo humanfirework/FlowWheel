@@ -46,7 +46,7 @@
                             <TextBlock Text="FlowWheel" FontFamily="{StaticResource DisplayFontFamily}"
                                        FontSize="19" FontWeight="SemiBold"
                                        Foreground="{DynamicResource Brush.Text.Primary}"/>
-                            <TextBlock x:Name="VersionLabel" Text="v1.9.1" FontFamily="{StaticResource ReadoutFontFamily}"
+                            <TextBlock x:Name="VersionLabel" Text="v1.9.2" FontFamily="{StaticResource ReadoutFontFamily}"
                                        FontSize="12" Foreground="{DynamicResource Brush.Text.Tertiary}" Margin="0,1,0,0"/>
                         </StackPanel>
                     </StackPanel>
@@ -399,11 +399,33 @@
                             <StackPanel>
                                 <TextBlock Text="{DynamicResource SectionTriggerMode}" Style="{StaticResource SectionTitle}"/>
                                 <RadioButton x:Name="RadioClickToggle" GroupName="TriggerMode"
-                                             Content="{DynamicResource RadioClickToggle}"
-                                             Style="{StaticResource SettingRadioStyle}"/>
+                                             Style="{StaticResource SettingRadioStyle}">
+                                    <StackPanel>
+                                        <TextBlock Text="{DynamicResource RadioClickToggle}"/>
+                                        <TextBlock Text="{DynamicResource DescClickToggle}" Style="{StaticResource SettingDescription}"/>
+                                    </StackPanel>
+                                </RadioButton>
                                 <RadioButton x:Name="RadioHoldDrag" GroupName="TriggerMode"
-                                             Content="{DynamicResource RadioHoldDrag}"
-                                             Style="{StaticResource SettingRadioStyle}" Margin="0,0,0,0"/>
+                                             Style="{StaticResource SettingRadioStyle}" Margin="0,0,0,0">
+                                    <StackPanel>
+                                        <TextBlock Text="{DynamicResource RadioHoldDrag}"/>
+                                        <TextBlock Text="{DynamicResource DescHoldDrag}" Style="{StaticResource SettingDescription}"/>
+                                    </StackPanel>
+                                </RadioButton>
+
+                                <Grid x:Name="StopOnReleasePanel" Margin="40,10,0,2" Visibility="Collapsed">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                                        <TextBlock Text="{DynamicResource LabelStopOnRelease}" Style="{StaticResource SettingLabel}"/>
+                                        <TextBlock Text="{DynamicResource DescStopOnRelease}" Style="{StaticResource SettingDescription}"/>
+                                    </StackPanel>
+                                    <controls:ToggleSwitch x:Name="StopOnReleaseToggle" Grid.Column="1" VerticalAlignment="Center"
+                                                           IsOnChanged="StopOnReleaseToggle_IsOnChanged"/>
+                                </Grid>
+
                                 <TextBlock Text="{DynamicResource TipStopHint}" Style="{StaticResource SettingDescription}" Margin="0,10,0,0"/>
                             </StackPanel>
                         </Border>
@@ -1368,7 +1390,7 @@
                                 <Border Background="{DynamicResource Brush.Control.Background}"
                                         BorderBrush="{DynamicResource Brush.Control.Border}" BorderThickness="1"
                                         CornerRadius="10" Padding="10,3" Margin="0,8,0,0" HorizontalAlignment="Center">
-                                    <TextBlock x:Name="VersionText" Text="Version 1.9.1" FontSize="11"
+                                    <TextBlock x:Name="VersionText" Text="Version 1.9.2" FontSize="11"
                                                Foreground="{DynamicResource Brush.Text.Secondary}" HorizontalAlignment="Center"/>
                                 </Border>
                                 <TextBlock Text="{DynamicResource AppDescription}" FontSize="12.5"

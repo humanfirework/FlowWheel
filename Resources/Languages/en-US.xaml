@@ -94,6 +94,10 @@
     <s:String x:Key="KeyXButton2">Mouse Side Button 2 (Forward)</s:String>
     <s:String x:Key="RadioClickToggle">Click Toggle (Recommended)</s:String>
     <s:String x:Key="RadioHoldDrag">Hold &amp; Drag</s:String>
+    <s:String x:Key="DescClickToggle">Press once to start and move the mouse to control speed; press again to let go (glides with inertia if the mouse is still moving). Left/right click or Esc stops immediately.</s:String>
+    <s:String x:Key="DescHoldDrag">Hold the trigger and move the mouse to control speed; release to finish. Suits a push-to-scroll habit.</s:String>
+    <s:String x:Key="LabelStopOnRelease">Stop on release</s:String>
+    <s:String x:Key="DescStopOnRelease">Stop immediately when the trigger is released instead of gliding with inertia; turn off to keep the flick glide.</s:String>
     
     <s:String x:Key="LabelScrollSpeed">Scroll Speed</s:String>
     <s:String x:Key="LabelDeadzone">Deadzone (Radius)</s:String>

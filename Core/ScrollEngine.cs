@@ -351,7 +351,11 @@ namespace FlowWheel.Core
             Task.Run(() => Loop(runId));
         }
 
-        public void ReleaseDrag()
+        /// <param name="stopImmediately">
+        /// True for "松手即停": finish the drag without measuring flick velocity or
+        /// entering inertia. The stop branch below still raises Stopped exactly once.
+        /// </param>
+        public void ReleaseDrag(bool stopImmediately = false)
         {
             bool inertial = false;
             bool notifyStopped = false;
@@ -359,61 +363,65 @@ namespace FlowWheel.Core
             {
                 if (CurrentState != ScrollState.Dragging) return;
 
-                long now = Stopwatch.GetTimestamp();
-                var (vx, vy) = EstimateVelocity(now);
-
-                double maxSpeed = GetEffectiveMaxSpeed();
-                double boost = InertiaMultiplier > 0 ? InertiaMultiplier : 1.0;
-                // Match CalculateSpeed(): "Break speed limit" adds the same 1.5x multiplier
-                // to the inertia speed and cap, so drag and release feel consistent.
-                double speedBoost = BreakSpeedLimit ? 1.5 : 1.0;
-                double speedCap = maxSpeed * speedBoost;
-
-                // Map the flick speed (px/s) through the same acceleration curve the drag
-                // position uses, so a fast flick reaches the configured top speed while a
-                // slow release barely moves. Clamped to the effective maximum so that
-                // "break speed limit" remains the only way to go beyond it.
-                double SpeedFrom(double v, float sensitivity)
+                if (!stopImmediately)
                 {
-                    double magnitude = Math.Abs(v);
-                    if (magnitude < MinFlickSpeedPxPerSec) return 0.0;
-                    double normalized = Math.Min(magnitude / ReferenceFlickSpeedPxPerSec, 1.0);
-                    double curved = ApplyAccelerationCurve(normalized);
-                    return Math.Min(curved * maxSpeed * sensitivity * boost * speedBoost, speedCap);
+                    long now = Stopwatch.GetTimestamp();
+                    var (vx, vy) = EstimateVelocity(now);
+
+                    double maxSpeed = GetEffectiveMaxSpeed();
+                    double boost = InertiaMultiplier > 0 ? InertiaMultiplier : 1.0;
+                    // Match CalculateSpeed(): "Break speed limit" adds the same 1.5x multiplier
+                    // to the inertia speed and cap, so drag and release feel consistent.
+                    double speedBoost = BreakSpeedLimit ? 1.5 : 1.0;
+                    double speedCap = maxSpeed * speedBoost;
+
+                    // Map the flick speed (px/s) through the same acceleration curve the drag
+                    // position uses, so a fast flick reaches the configured top speed while a
+                    // slow release barely moves. Clamped to the effective maximum so that
+                    // "break speed limit" remains the only way to go beyond it.
+                    double SpeedFrom(double v, float sensitivity)
+                    {
+                        double magnitude = Math.Abs(v);
+                        if (magnitude < MinFlickSpeedPxPerSec) return 0.0;
+                        double normalized = Math.Min(magnitude / ReferenceFlickSpeedPxPerSec, 1.0);
+                        double curved = ApplyAccelerationCurve(normalized);
+                        return Math.Min(curved * maxSpeed * sensitivity * boost * speedBoost, speedCap);
+                    }
+
+                    // Mirror the drag-time axis lock so a mostly-vertical fling stays vertical.
+                    if (AxisLockRatio > 1.0)
+                    {
+                        double absVx = Math.Abs(vx);
+                        double absVy = Math.Abs(vy);
+                        if (absVy > absVx * AxisLockRatio) vx = 0;
+                        else if (absVx > absVy * AxisLockRatio) vy = 0;
+                    }
+
+                    // Same sign convention as CalculateSpeed(): moving the cursor down
+                    // (dy > 0) scrolls with a negative delta, moving right scrolls positive.
+                    // Direction inversion must flip inertia too, otherwise a flick releases backwards.
+                    double vSpeed = SpeedFrom(vy, GetVerticalSensitivity());
+                    double vDirection = vy > 0 ? -1.0 : 1.0;
+                    if (InvertVerticalScroll) vDirection = -vDirection;
+                    _currentSpeed = vDirection * vSpeed;
+
+                    double hSpeed = SpeedFrom(vx, GetHorizontalSensitivity());
+                    double hDirection = vx > 0 ? 1.0 : -1.0;
+                    if (InvertHorizontalScroll) hDirection = -hDirection;
+                    _currentHSpeed = hDirection * hSpeed;
+
+                    if (Math.Abs(_currentSpeed) > 15 || Math.Abs(_currentHSpeed) > 15)
+                    {
+                        CurrentState = ScrollState.InertialScrolling;
+                        _inertiaSpeedV = _currentSpeed;
+                        _inertiaSpeedH = _currentHSpeed;
+                        _filteredSpeedV = _currentSpeed;
+                        _filteredSpeedH = _currentHSpeed;
+                        inertial = true;
+                    }
                 }
 
-                // Mirror the drag-time axis lock so a mostly-vertical fling stays vertical.
-                if (AxisLockRatio > 1.0)
-                {
-                    double absVx = Math.Abs(vx);
-                    double absVy = Math.Abs(vy);
-                    if (absVy > absVx * AxisLockRatio) vx = 0;
-                    else if (absVx > absVy * AxisLockRatio) vy = 0;
-                }
-
-                // Same sign convention as CalculateSpeed(): moving the cursor down
-                // (dy > 0) scrolls with a negative delta, moving right scrolls positive.
-                // Direction inversion must flip inertia too, otherwise a flick releases backwards.
-                double vSpeed = SpeedFrom(vy, GetVerticalSensitivity());
-                double vDirection = vy > 0 ? -1.0 : 1.0;
-                if (InvertVerticalScroll) vDirection = -vDirection;
-                _currentSpeed = vDirection * vSpeed;
-
-                double hSpeed = SpeedFrom(vx, GetHorizontalSensitivity());
-                double hDirection = vx > 0 ? 1.0 : -1.0;
-                if (InvertHorizontalScroll) hDirection = -hDirection;
-                _currentHSpeed = hDirection * hSpeed;
-
-                if (Math.Abs(_currentSpeed) > 15 || Math.Abs(_currentHSpeed) > 15)
-                {
-                    CurrentState = ScrollState.InertialScrolling;
-                    _inertiaSpeedV = _currentSpeed;
-                    _inertiaSpeedH = _currentHSpeed;
-                    _filteredSpeedV = _currentSpeed;
-                    _filteredSpeedH = _currentHSpeed;
-                    inertial = true;
-                }
-                else
+                if (!inertial)
                 {
                     // Stop inline while holding _lock, but defer the Stopped event until after
                     // the lock is released. Calling Stop() here used to invoke external

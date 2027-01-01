@@ -266,6 +266,8 @@ namespace FlowWheel.UI
                 RadioHoldDrag.IsChecked = true;
             else
                 RadioClickToggle.IsChecked = true;
+            StopOnReleaseToggle.IsOn = ConfigManager.Current.StopOnRelease;
+            UpdateTriggerModePanels();
 
             if (ConfigManager.Current.IsWhitelistMode)
             {
@@ -497,8 +499,20 @@ namespace FlowWheel.UI
                     EnableToggle.IsOn = AppStatusToggle.IsOn;
             };
 
-            RadioClickToggle.Checked += (s, e) => { if (_isInitializing) return; ConfigManager.Current.TriggerMode = "Toggle"; ConfigManager.Save(); };
-            RadioHoldDrag.Checked += (s, e) => { if (_isInitializing) return; ConfigManager.Current.TriggerMode = "Hold"; ConfigManager.Save(); };
+            RadioClickToggle.Checked += (s, e) =>
+            {
+                if (_isInitializing) return;
+                ConfigManager.Current.TriggerMode = "Toggle";
+                UpdateTriggerModePanels();
+                ConfigManager.Save();
+            };
+            RadioHoldDrag.Checked += (s, e) =>
+            {
+                if (_isInitializing) return;
+                ConfigManager.Current.TriggerMode = "Hold";
+                UpdateTriggerModePanels();
+                ConfigManager.Save();
+            };
 
             RadioBlacklist.Checked += RadioFilterMode_Changed;
             RadioWhitelist.Checked += RadioFilterMode_Changed;
@@ -684,6 +698,7 @@ namespace FlowWheel.UI
                 (EnableToggle, "CheckEnable"), (StartupToggle, "CheckStartup"), (HideTrayIconToggle, "LabelHideTrayIcon"),
                 (SyncToggle, "CheckSyncScroll"), (ReadingModeToggle, "CheckReadingMode"),
                 (FullscreenDisableToggle, "LabelDisableFullscreen"),
+                (StopOnReleaseToggle, "LabelStopOnRelease"),
                 (SmoothWheelToggle, "LabelSmoothWheel"), (DelayStartToggle, "LabelDelayStart"),
                 (IndependentSensitivityToggle, "LabelIndependentSensitivity"), (BreakSpeedLimitToggle, "LabelBreakSpeedLimit"),
                 (IndependentDeadzoneToggle, "LabelIndependentDeadzone"),
@@ -1963,6 +1978,20 @@ namespace FlowWheel.UI
             ConfigManager.Save();
         }
 
+        /// <summary>"松手即停" only applies to Hold mode, so its row is shown under 按住拖拽 only.</summary>
+        private void UpdateTriggerModePanels()
+        {
+            StopOnReleasePanel.Visibility = ConfigManager.Current.TriggerMode == "Hold"
+                ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        private void StopOnReleaseToggle_IsOnChanged(object sender, RoutedPropertyChangedEventArgs<bool> e)
+        {
+            if (_isInitializing) return;
+            ConfigManager.Current.StopOnRelease = e.NewValue;
+            ConfigManager.Save();
+        }
+
         private void InvertVerticalToggle_IsOnChanged(object sender, RoutedPropertyChangedEventArgs<bool> e)
         {
             if (_isInitializing) return;
@@ -2579,7 +2608,9 @@ namespace FlowWheel.UI
                 : L("DiagAdminNo", "No — restart as administrator to control elevated windows");
 
             string key = string.IsNullOrWhiteSpace(c.TriggerKey) ? "—" : c.TriggerKey;
-            string mode = L(c.TriggerMode == "Hold" ? "RadioHoldDrag" : "RadioClickToggle", c.TriggerMode);
+            string mode = c.TriggerMode == "Hold"
+                ? L("RadioHoldDrag", c.TriggerMode) + (c.StopOnRelease ? " · " + L("LabelStopOnRelease", "Stop on release") : "")
+                : L("RadioClickToggle", c.TriggerMode);
             DiagTriggerText.Text = $"{key} · {mode}";
 
             string perfName = c.PerformanceMode switch

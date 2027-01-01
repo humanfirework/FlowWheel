@@ -94,6 +94,10 @@
     <s:String x:Key="KeyXButton2">鼠标侧键 2 (前进)</s:String>
     <s:String x:Key="RadioClickToggle">点击切换 (推荐)</s:String>
     <s:String x:Key="RadioHoldDrag">按住拖拽</s:String>
+    <s:String x:Key="DescClickToggle">按一下开始，移动鼠标控速；再按一下收尾（鼠标还在动时带惯性滑行）。左 / 右键或 Esc 立即停止。</s:String>
+    <s:String x:Key="DescHoldDrag">按住触发键移动鼠标控速，松开结束；适合习惯推动式操作的人。</s:String>
+    <s:String x:Key="LabelStopOnRelease">松手即停</s:String>
+    <s:String x:Key="DescStopOnRelease">松开触发键后立即停止，不进入惯性滑行；关闭时按甩动速度继续滑行。</s:String>
     
     <s:String x:Key="LabelScrollSpeed">滚动速度</s:String>
     <s:String x:Key="LabelDeadzone">死区半径 (防误触)</s:String>

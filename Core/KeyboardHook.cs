@@ -7,6 +7,9 @@ namespace FlowWheel.Core
     public class KeyboardHook : BaseHook
     {
         private readonly NativeMethods.LowLevelKeyboardProc _proc;
+        // Same reuse as MouseHook: callbacks are serialized on the hook thread and handled
+        // synchronously, so typing does not allocate an EventArgs per key event.
+        private readonly KeyboardEventArgs _callbackArgs = new();
 
         public event EventHandler<KeyboardEventArgs>? KeyboardEvent;
 
@@ -84,10 +87,10 @@ namespace FlowWheel.Core
                             lock (_downKeysLock) _downKeys.Remove(vkCode);
                         }
 
-                        var args = new KeyboardEventArgs(msg, vkCode, isRepeat);
-                        KeyboardEvent?.Invoke(this, args);
+                        _callbackArgs.Reset(msg, vkCode, isRepeat);
+                        KeyboardEvent?.Invoke(this, _callbackArgs);
 
-                        if (args.Handled)
+                        if (_callbackArgs.Handled)
                         {
                             return (IntPtr)1;
                         }
@@ -106,13 +109,22 @@ namespace FlowWheel.Core
 
     public class KeyboardEventArgs : EventArgs
     {
-        public int Message { get; }
-        public int VkCode { get; }
+        public int Message { get; private set; }
+        public int VkCode { get; private set; }
         /// <summary>True for the auto-repeat keydowns Windows emits while a key is held.</summary>
-        public bool IsRepeat { get; }
+        public bool IsRepeat { get; private set; }
         public bool Handled { get; set; }
 
+        public KeyboardEventArgs()
+        {
+        }
+
         public KeyboardEventArgs(int msg, int vkCode, bool isRepeat = false)
+        {
+            Reset(msg, vkCode, isRepeat);
+        }
+
+        internal void Reset(int msg, int vkCode, bool isRepeat)
         {
             Message = msg;
             VkCode = vkCode;

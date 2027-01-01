@@ -7,6 +7,10 @@ namespace FlowWheel.Core
     public class MouseHook : BaseHook
     {
         private readonly NativeMethods.LowLevelMouseProc _proc;
+        // Low-level hook callbacks are delivered one at a time on the hook thread and
+        // subscribers handle them synchronously, so one reusable args instance replaces a
+        // heap allocation on every WM_MOUSEMOVE / button event (hundreds per second at 1000 Hz).
+        private readonly MouseEventArgs _callbackArgs = new();
 
         public event EventHandler<MouseEventArgs>? MouseEvent;
 
@@ -74,10 +78,10 @@ namespace FlowWheel.Core
                     mouseData = (int)(hookStruct.Value.mouseData >> 16);
                 }
 
-                var args = new MouseEventArgs(msg, hookStruct.Value.pt, mouseData);
-                MouseEvent?.Invoke(this, args);
+                _callbackArgs.Reset(msg, hookStruct.Value.pt, mouseData);
+                MouseEvent?.Invoke(this, _callbackArgs);
 
-                if (args.Handled)
+                if (_callbackArgs.Handled)
                 {
                     return (IntPtr)1;
                 }
@@ -95,12 +99,21 @@ namespace FlowWheel.Core
 
     public class MouseEventArgs : EventArgs
     {
-        public int Message { get; }
-        public NativeMethods.POINT Point { get; }
-        public int MouseData { get; }
+        public int Message { get; private set; }
+        public NativeMethods.POINT Point { get; private set; }
+        public int MouseData { get; private set; }
         public bool Handled { get; set; }
 
+        public MouseEventArgs()
+        {
+        }
+
         public MouseEventArgs(int msg, NativeMethods.POINT point, int data)
+        {
+            Reset(msg, point, data);
+        }
+
+        internal void Reset(int msg, NativeMethods.POINT point, int data)
         {
             Message = msg;
             Point = point;

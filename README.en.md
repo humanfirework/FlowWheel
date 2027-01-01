@@ -33,7 +33,7 @@
 | **Per-app control** | Blacklist / whitelist rules, per-app sensitivity and dead zone, per-app Smooth Wheel opt-out, multi-monitor sync (experimental), and clear warnings for elevated targets. |
 | **Native Fluent UI** | Built with C# / WPF / .NET 10 and [WPF-UI](https://github.com/lepoco/wpfui): Mica backdrop, light / dark / follow-system themes, FlowWheel Flyer vector mark, custom icon set, and full Chinese / English UI. |
 | **Lightweight while idle** | The tray-only path does not pre-create the full-screen overlay or load WPF-UI Fluent dictionaries. Releases ship both a **standard small build** and a **low-memory build** (~200MB idle RAM). |
-| **Local, private, open** | Settings stay on your PC — no account, telemetry or usage uploads. MIT licensed, with 31 regression check groups and dual-build automated releases. |
+| **Local, private, open** | Settings stay on your PC — no account, telemetry or usage uploads. MIT licensed, with 33 regression check groups and dual-build automated releases. |
 
 ## Screenshots
 
@@ -62,7 +62,7 @@ All screenshots are from the running v1.9.1 Windows client at 125% scaling. The 
 ### Triggers and scroll engine
 
 - **Click to toggle (default)**: press the trigger once to set an anchor and move the pointer without holding anything; press again to release inertia, or press left / right click or `Esc` to stop immediately.
-- **Hold and drag**: hold the trigger while dragging; release to continue with the measured flick velocity. Modifiers and the main key can be released in either order.
+- **Hold and drag**: hold the trigger while dragging; release to continue with the measured flick velocity. Turn on “Stop on release” below it to stop immediately when the trigger is released instead (press, move, release — done). Modifiers and the main key can be released in either order.
 - **8 directions with continuous input**: up, down, left, right and diagonals all work naturally. Optional axis lock, independent vertical / horizontal sensitivity and dead zones.
 - **Fine-tuning**: four one-click feel presets (Gentle / Balanced / Swift / Precise); independent vertical / horizontal sensitivity and dead zones, soft-start range, response time, axis lock ratio, friction, inertia multiplier and maximum speed; optional per-axis drag direction inversion; optional “break speed limit”.
 - **Smoother custom curves**: custom curves use shape-preserving monotone cubic interpolation (PCHIP), so passing through multiple control points creates no flat spots or kinks. The editor includes Soft S / Fast start / Fine control templates, a live “drag → speed output” readout, right-click add/remove and live drag preview.
@@ -126,7 +126,7 @@ scoop update flowwheel
 1. Launch FlowWheel — it runs in the system tray; right-click the tray icon to open settings.
 2. In any scrollable window, press the **middle mouse button**, then move the pointer up / down / left / right to scroll.
 3. Press the middle button again to release the current drag into inertia; left or right click stops immediately.
-4. Prefer holding? Switch to “Hold and drag” under **Settings → Trigger & wheel → Trigger mode**.
+4. Prefer holding? Switch to “Hold and drag” under **Settings → Trigger & wheel → Trigger mode**; enable “Stop on release” below it to stop the moment you let go.
 5. For hands-free reading, enable Reading mode on the Behavior page, press `Ctrl+Alt+R`, and adjust speed with the wheel.
 
 | Action | Default |
@@ -193,7 +193,7 @@ FlowWheel (C# · WPF · .NET 10)
 ├─ Platform (Core/)       MouseHook · KeyboardHook · NativeMethods · PrivilegeHelper
 ├─ Themes/                Light / Dark palettes and Fluent control styles
 ├─ Resources/Languages/   zh-CN · en-US (matching keys)
-├─ tests/FlowWheel.Checks 31 headless regression check groups
+├─ tests/FlowWheel.Checks 33 headless regression check groups
 └─ tools/                 Icon generation and ICO packing tools
 ```
 
@@ -209,8 +209,9 @@ Design and verification notes:
 - [Change and verification log](docs/CHANGELOG-UI.md)
 - [Performance baseline and test report](docs/TEST-REPORT-V1.8.2.md)
 - [Splash redesign](docs/SPLASH-REDESIGN-V1.8.3.md)
-- [v1.9.0 release notes and verification](docs/RELEASE-V1.9.0.md)
+- [v1.9.2 release notes and verification](docs/RELEASE-V1.9.2.md)
 - [v1.9.1 release notes and verification](docs/RELEASE-V1.9.1.md)
+- [v1.9.0 release notes and verification](docs/RELEASE-V1.9.0.md)
 - [Icon and memory optimization notes (Round 9)](docs/PERF-ICON-ROUND9.md)
 - [Third-party notices](THIRD-PARTY-NOTICES.md)
 
@@ -228,7 +229,7 @@ dotnet build FlowWheel.csproj -c Debug
 # Run in development mode
 dotnet run --project FlowWheel.csproj -c Debug
 
-# Run regression checks (31 groups)
+# Run regression checks (33 groups)
 dotnet run --project tests/FlowWheel.Checks/FlowWheel.Checks.csproj -c Debug
 
 # Low-memory build: uncompressed single file (outputs to ./publish-low-memory)
