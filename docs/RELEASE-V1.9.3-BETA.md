@@ -70,3 +70,10 @@
 4. 打包 `FlowWheel-Windows-x64.zip` 与 `FlowWheel-Windows-x64-low-memory.zip` 两个资产
 5. 创建 GitHub **Pre-release**（更新说明为 v1.9.3 Beta 应用内更新）并上传两个资产
 6. 跳过 Scoop 清单更新（Beta 不进入正式渠道），`flowwheel.json` 保持 v1.9.2
+
+## 实际发布结果
+
+- GitHub Actions 构建成功（tag `v1.9.3-beta.1`，run `53081890487`），GitHub Release 已创建为 **Pre-release**；`releases/latest` 仍指向正式版 `v1.9.2`，Scoop 清单未被改动（仍为 1.9.2）。
+- 两个资产均已上传：
+  - `FlowWheel-Windows-x64.zip`（小体积版）：79,481,400 字节，SHA256 `79b1f1d76888da19ff86631e730b444afd0deecf9e9d55cd0c6396a66a32b00b`；实测解压后 `FlowWheel.exe` 的 `FileVersion=1.9.3.0`、`ProductVersion=1.9.3-beta.1+5272325…`
+  - `FlowWheel-Windows-x64-low-memory.zip`（低内存版）：81,915,252 字节，SHA256 `ce220bb84947ff16bb5f71815358c16d60e8e458e4a3aaeba865ac0ef7728da0`
