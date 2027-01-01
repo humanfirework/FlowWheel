@@ -294,6 +294,17 @@
 - **冒烟**：Debug 启动后进程存活且响应正常，触发单实例事件打开「FlowWheel 设置」窗口；测试后恢复原配置。未用物理鼠标 / 键盘人工体验「松手即停」；未量化 CPU / GC 前后数值，只记录为结构性去除热路径分配。
 - 文档：新增 [RELEASE-V1.9.2.md](RELEASE-V1.9.2.md)，中英文 README 补充「松手即停」与 33 组回归说明，版本号升至 1.9.2 / 1.9.2.0。
 
+## 第三十四轮：v1.9.3 Beta —— 应用内更新（下载进度 / SHA-256 校验 / 自动替换重启）
+
+- **更新窗口三选择**：`开始更新` / `稍后更新` / `不更新`；`不更新` 写入 `AppConfig.SkippedUpdateTag`，自动检查在遇到同一 tag 时不再显示徽标，下一版本 tag 出现时恢复提醒。
+- **应用内下载**：`UpdateManager.DownloadUpdateAsync` 用无限超时 `HttpClient` 流式下载首选资产 `FlowWheel-Windows-x64.zip`（先写 `.part` 再原子改名），通过 `IProgress<UpdateDownloadProgress>` 上报字节数 / 总大小 / 平均速度；更新窗口新增自绘进度条、百分比、已下载 / 总大小与速度，可取消下载。
+- **校验与解压**：`VerifySha256` 对照 GitHub Release 资产 `digest`（`sha256:…`）；`StageUpdate` 只提取根目录 `FlowWheel.exe` / `app.ico`，忽略其它条目与穿越路径，校验 exe 非空及（可解析时）FileVersion 与目标版本一致；`UpdateCheckResult` 增加 `AssetName / AssetSize / AssetDigest`。
+- **自动替换**：新增 `Core/UpdateInstaller.cs`。`App.ApplyStagedUpdateAndRestart` 启动 `%TEMP%` 下的隐藏 PowerShell 助手后走 `ExitApp()`；助手等旧进程退出（≤60 秒）→ 备份旧 exe → 复制新 exe 与 `app.ico` → 启动新版本 → 清理更新目录与脚本；失败恢复备份并重启旧版。下载前调用 `TryEnsureDirectoryWritable` 提前发现权限问题。
+- **失败体验**：失败状态显示错误与「重试」「稍后更新」「打不开？前往发布页手动下载」；同一 tag 已下好且校验通过的包可直接复用。
+- **回归检查**：新增第 34 组（摘要校验 / 安全解压 / 忽略版本配置往返）、第 35 组（安装目录探测 / 助手脚本内容与路径转义 / tag 路径安全化）、第 36 组（更新窗口 Idle / Downloading / Failed 状态与进度文本）。Debug 构建 0 错误，`CHECKS_OK: 36 groups passed.`；中英文资源键 318/318 对齐。
+- **额外实测（临时程序，未入库）**：真实从 GitHub 下载 v1.9.2 资产 79,447,351 字节约 1.9 秒完成，SHA-256 一致，解压 exe 85,104,255 字节 / FileVersion 1.9.2.0；沙箱目录中旧测试 exe 退出后脚本成功替换 exe 与 app.ico、重启新 exe、清理备份与脚本；`UpdateWindow.Show()` Loaded 冒烟无异常。
+- 文档：新增 [RELEASE-V1.9.3-BETA.md](RELEASE-V1.9.3-BETA.md)，中英文 README 补充应用内更新说明与 36 组回归；版本号定为 1.9.3 Beta（预发布），workflow 对含 `-` 的标签自动创建 Pre-release 并跳过 Scoop 清单更新。
+
 ## 没做/未证明
 
 - 没有实测 Windows 全局中键钩子在各类应用里的整条输入—滚动—松手链路；本轮仅验证真实浮层窗口的脚本化输入状态与正常启动/打开设置。动效预览是脚本输入，不是真人手速或帧率基准。

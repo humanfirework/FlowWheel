@@ -665,6 +665,29 @@ namespace FlowWheel
         private bool _isDisposed = false;
         private bool _resourcesDisposed = false;
 
+        /// <summary>
+        /// Launches the detached apply script that replaces the exe once this process exits,
+        /// then shuts FlowWheel down cleanly. Returns false (and keeps running) if the helper
+        /// could not be started.
+        /// </summary>
+        public bool ApplyStagedUpdateAndRestart(StagedUpdate staged)
+        {
+            if (_isDisposed) return false;
+            try
+            {
+                UpdateInstaller.LaunchApplyScript(staged, Environment.ProcessId);
+            }
+            catch (Exception ex)
+            {
+                System.Windows.MessageBox.Show(
+                    string.Format(GetString("UpdateErrLaunch"), ex.Message),
+                    "FlowWheel", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return false;
+            }
+            ExitApp();
+            return true;
+        }
+
         private void ExitApp()
         {
             if (_isDisposed) return;

@@ -33,7 +33,7 @@
 | **按应用定制** | 黑名单 / 白名单；可为单个应用开启独立灵敏度与死区，或单独禁用平滑滚轮；支持多显示器与相邻窗口的同步滚动（实验性）。 |
 | **原生 Fluent 界面** | C# / WPF / .NET 10 构建，使用 [WPF-UI](https://github.com/lepoco/wpfui)，支持 Mica 背景、浅色 / 深色 / 跟随系统、FlowWheel Flyer 矢量图标与自绘图标体系、完整中文 / English 双语。 |
 | **轻量驻留** | 托盘待机不预建全屏悬浮层，也不加载 WPF-UI 的 Fluent 资源；Release 同时提供**小体积版**和**低内存版**，低内存版空载约 200MB。 |
-| **本地、私密、开源** | 配置全部保存在本机；无账号、无遥测、无使用数据上传；MIT 协议开源，附带 33 组回归检查与双版本自动构建发布流程。 |
+| **本地、私密、开源** | 配置全部保存在本机；无账号、无遥测、无使用数据上传；MIT 协议开源，附带 36 组回归检查与双版本自动构建发布流程。 |
 
 ## 界面预览
 
@@ -91,6 +91,7 @@
 - **轻量驻留**：托盘待机时不预先创建全屏悬浮层，也不加载 WPF-UI 的 Fluent 控件资源；这两部分只在首次打开设置 / 更新窗口或首次触发滚屏时按需加载，避免常驻空载占用过高。
 - **悬浮层小精灵**：原创矢量小精灵与 8 方向宝石罗盘、弹簧推动与过冲反馈、阅读模式 / 拖拽 / 释放表情和状态徽章；支持自定义 PNG / JPG 图标。
 - **配置与诊断**：导出 / 导入 JSON 配置（自动保留 `config.json.bak`）、打开配置目录、查看钩子 / 权限 / 性能模式诊断、复制诊断信息、一键恢复默认设置。更新界面使用安装器式插画布局与原生 FlowDocument 渲染更新说明，不依赖 WebView2。
+- **应用内更新**：发现新版本后可选择「开始更新」「稍后更新」或「不更新」；点击「开始更新」会在更新窗口内直接下载并实时显示进度与速度，下载完成后校验 SHA-256、解压并自动重启替换 `FlowWheel.exe` 与 `app.ico`，无需跳转浏览器；失败可重试或前往发布页手动下载，「不更新」会忽略当前版本直到下一个新版本发布。
 
 ## 快速开始
 
@@ -145,7 +146,7 @@ scoop update flowwheel
 - 如果 exe 同目录存在可写的便携 `config.json`，FlowWheel 会继续使用它；否则使用 `%APPDATA%\FlowWheel\config.json`。
 - 写入采用临时文件 + 替换的原子写入方式；损坏的配置会在覆盖前备份为 `config.json.bak`，缺失或越界字段加载时会自动归一化。
 - 设置全部保存在本地，**没有账号、行为遥测或使用数据上传**。
-- 自动更新检查只读取 GitHub Releases 的公开版本信息，成功结果最多缓存 24 小时；“立即更新”会把 GitHub 发布页交给系统浏览器打开，由你决定是否下载。
+- 自动更新检查只读取 GitHub Releases 的公开版本信息，成功结果最多缓存 24 小时；只有在更新窗口点击「开始更新」后才会从 GitHub Releases 下载更新包，下载完成后先按 GitHub 提供的 SHA-256 摘要校验，再解压并替换程序文件；若安装目录不可写或下载失败，会提示错误并可重试或前往发布页手动下载。
 - 全局鼠标 / 键盘监听只在本程序运行期间用于触发识别与快捷键录入，不记录输入内容。
 
 ## 常见问题
@@ -193,7 +194,7 @@ FlowWheel (C# · WPF · .NET 10)
 ├─ Platform (Core/)       MouseHook · KeyboardHook · NativeMethods · PrivilegeHelper
 ├─ Themes/                Light / Dark 配色与 Fluent 控件样式
 ├─ Resources/Languages/   zh-CN · en-US（键完全对齐）
-├─ tests/FlowWheel.Checks 33 组无头回归检查
+├─ tests/FlowWheel.Checks 36 组无头回归检查
 └─ tools/                 图标生成与 ICO 打包工具
 ```
 
@@ -209,6 +210,7 @@ FlowWheel (C# · WPF · .NET 10)
 - [修改与验证记录](docs/CHANGELOG-UI.md)
 - [性能基线与测试报告](docs/TEST-REPORT-V1.8.2.md)
 - [启动画面重设计](docs/SPLASH-REDESIGN-V1.8.3.md)
+- [v1.9.3 Beta 更新说明与验证记录](docs/RELEASE-V1.9.3-BETA.md)
 - [v1.9.2 更新说明与验证记录](docs/RELEASE-V1.9.2.md)
 - [v1.9.1 更新说明与验证记录](docs/RELEASE-V1.9.1.md)
 - [v1.9.0 更新说明与验证记录](docs/RELEASE-V1.9.0.md)
@@ -229,7 +231,7 @@ dotnet build FlowWheel.csproj -c Debug
 # 开发模式运行
 dotnet run --project FlowWheel.csproj -c Debug
 
-# 运行回归检查（33 组）
+# 运行回归检查（36 组）
 dotnet run --project tests/FlowWheel.Checks/FlowWheel.Checks.csproj -c Debug
 
 # 低内存版：未压缩单文件（输出到 ./publish-low-memory）

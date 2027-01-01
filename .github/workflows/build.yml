@@ -34,17 +34,27 @@ jobs:
         if (-not $csprojVersion) { throw "Could not read <Version> from FlowWheel.csproj" }
 
         $refName = "${{ github.ref_name }}"
+        $version = $csprojVersion
         if ($refName -match '^v?(\d+\.\d+\.\d+)$') {
           $tagVersion = $Matches[1]
           if ($tagVersion -ne $csprojVersion) {
             throw "Tag version v$tagVersion does not match FlowWheel.csproj <Version>$csprojVersion</Version>. Bump the project version and commit it before tagging."
           }
           $version = $tagVersion
-        } else {
-          $version = $csprojVersion
+        } elseif ($refName -match '^v?(\d+\.\d+\.\d+)(-[0-9A-Za-z][0-9A-Za-z.-]*)$') {
+          # Pre-release tag such as v1.9.3-beta.1: the base version must match csproj,
+          # and the suffix is kept only for the informational product version.
+          $baseVersion = $Matches[1]
+          $preSuffix = $Matches[2]
+          if ($baseVersion -ne $csprojVersion) {
+            throw "Tag base version v$baseVersion does not match FlowWheel.csproj <Version>$csprojVersion</Version>. Bump the project version and commit it before tagging."
+          }
+          $version = "$baseVersion$preSuffix"
         }
+        $numericVersion = ($version -replace '-.*$', '')
         "version=$version" >> $env:GITHUB_OUTPUT
-        Write-Host "Resolved build version: $version (ref: $refName)"
+        "numericVersion=$numericVersion" >> $env:GITHUB_OUTPUT
+        Write-Host "Resolved build version: $version (assembly $numericVersion, ref: $refName)"
 
     - name: Restore dependencies
       run: dotnet restore
@@ -52,12 +62,12 @@ jobs:
     - name: Publish standard small build (compressed single-file)
       shell: pwsh
       run: |
-        dotnet publish FlowWheel.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:Version=${{ steps.version.outputs.version }} -p:AssemblyVersion=${{ steps.version.outputs.version }}.0 -p:FileVersion=${{ steps.version.outputs.version }}.0 -o ./publish
+        dotnet publish FlowWheel.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:Version=${{ steps.version.outputs.version }} -p:AssemblyVersion=${{ steps.version.outputs.numericVersion }}.0 -p:FileVersion=${{ steps.version.outputs.numericVersion }}.0 -o ./publish
 
     - name: Publish low-memory build (uncompressed single-file)
       shell: pwsh
       run: |
-        dotnet publish FlowWheel.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=false -p:Version=${{ steps.version.outputs.version }} -p:AssemblyVersion=${{ steps.version.outputs.version }}.0 -p:FileVersion=${{ steps.version.outputs.version }}.0 -o ./publish-low-memory
+        dotnet publish FlowWheel.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=false -p:Version=${{ steps.version.outputs.version }} -p:AssemblyVersion=${{ steps.version.outputs.numericVersion }}.0 -p:FileVersion=${{ steps.version.outputs.numericVersion }}.0 -o ./publish-low-memory
 
     - name: Verify publish outputs
       shell: pwsh
@@ -90,12 +100,16 @@ jobs:
           FlowWheel-Windows-x64-low-memory.zip
         name: Release ${{ github.ref_name }}
         body: |
+          > **v1.9.3 Beta 测试版**：本版用于提前测试全新的「应用内更新」体验，属于预发布 Beta，不会推送给正式版用户；欢迎手动下载试用并在 GitHub Issues 反馈。
+
           ### 更新内容 / What's new
 
-          - **新增「松手即停」（按住拖拽模式）**：设置 → 触发与滚轮 → 触发模式选择「按住拖拽」后，可开启「松手即停」；开启后松开触发键立即停止，不再按甩动速度惯性滑行，实现「按住 → 移动 → 松开即停」的两步操作。关闭时保留原来的松手惯性滑行。解决了 [#18](https://github.com/humanfirework/FlowWheel/issues/18)。
-          - **触发模式说明更清楚**：设置页为「点击切换」「按住拖拽」各补了一行行为说明，一眼能看懂两者的区别。
-          - **性能优化**：鼠标 / 键盘钩子回调复用事件参数对象，不再为每一次鼠标移动或按键分配新对象；开启多窗口同步滚动时，滚动循环不再每帧复制目标窗口数组。
-          - **小修复**：平滑滚轮「动画时长」的配置上限与设置页滑块统一为 300ms（此前保存 300ms 以上会被悄悄截断）。
+          - **应用内更新**：发现新版本后不再跳转浏览器，更新窗口提供「开始更新」「稍后更新」「不更新」三个选择。
+            - 点击「开始更新」直接在窗口内下载更新包，实时显示进度、已下载大小与速度，支持取消下载。
+            - 下载完成后按 GitHub 提供的 SHA-256 摘要校验，校验通过自动解压、重启并替换 `FlowWheel.exe` 与 `app.ico`；重启前保留旧文件备份，替换失败会自动恢复。
+            - 失败时可直接重试或前往发布页手动下载；选择「不更新」会记住此版本，下个新版本发布时再提醒。
+            - 更新包沿用小体积版 `FlowWheel-Windows-x64.zip`（约 76MB）。
+          - **Beta 说明**：正式版（`releases/latest`）不会收到此 Beta 的更新提示，需手动下载；从本 Beta 起的后续版本才支持应用内更新。
 
           ### 下载选择 / Choose a build
 
@@ -104,12 +118,12 @@ jobs:
 
           两个版本功能完全一致，仅单文件压缩方式不同。下载 zip 大小都约为 78–82MB。
         draft: false
-        prerelease: false
+        prerelease: ${{ contains(github.ref_name, '-') }}
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
     - name: Update Scoop manifest hash
-      if: startsWith(github.ref, 'refs/tags/')
+      if: startsWith(github.ref, 'refs/tags/') && !contains(github.ref_name, '-')
       shell: pwsh
       run: |
         # Scoop points at the standard small build; the low-memory build is an optional asset.
@@ -129,7 +143,7 @@ jobs:
         Write-Host "Updated flowwheel.json successfully"
 
     - name: Commit updated manifest
-      if: startsWith(github.ref, 'refs/tags/')
+      if: startsWith(github.ref, 'refs/tags/') && !contains(github.ref_name, '-')
       shell: pwsh
       run: |
         git config user.name "github-actions[bot]"

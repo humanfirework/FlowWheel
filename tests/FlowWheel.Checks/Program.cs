@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.IO;
+using System.IO.Compression;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Windows.Automation;
@@ -58,6 +59,9 @@ internal static class Program
                 Run("per-app profile smooth-wheel exclusion persists", PerAppSmoothWheelExclusion);
                 Run("stop-on-release halts immediately while default still glides", StopOnReleaseBehavior);
                 Run("hook callbacks reuse event args and clear Handled each time", HookEventArgsReuse);
+                Run("update package digest, staging and skipped-version config", UpdatePackagePipeline);
+                Run("update install helper builds safe apply script and probe", UpdateInstallHelper);
+                Run("update dialog exposes in-app download progress states", UpdateWindowStates);
                 Console.WriteLine($"CHECKS_OK: {_passed} groups passed.");
             }
             catch (Exception ex)
@@ -1076,5 +1080,176 @@ internal static class Program
             mouse.Dispose();
             keyboard.Dispose();
         }
+    }
+
+    private static void UpdatePackagePipeline()
+    {
+        string tempRoot = Path.Combine(Path.GetTempPath(), "FlowWheel.Checks-update-" + Environment.ProcessId);
+        if (Directory.Exists(tempRoot)) Directory.Delete(tempRoot, true);
+        Directory.CreateDirectory(tempRoot);
+        try
+        {
+            string zipPath = Path.Combine(tempRoot, "FlowWheel-Windows-x64.zip");
+            using (var archive = ZipFile.Open(zipPath, ZipArchiveMode.Create))
+            {
+                void Add(string name, byte[] bytes)
+                {
+                    var entry = archive.CreateEntry(name);
+                    using var s = entry.Open();
+                    s.Write(bytes, 0, bytes.Length);
+                }
+                Add("FlowWheel.exe", new byte[] { 0x4D, 0x5A, 0x00, 0x01, 0x02, 0x03 });
+                Add("app.ico", new byte[] { 0x00, 0x00, 0x01, 0x00 });
+                Add("README.txt", new byte[] { 0x68, 0x69 });
+                Add("..\\evil.txt", new byte[] { 0x6E, 0x6F });
+            }
+
+            string hex = UpdateManager.ComputeSha256Hex(zipPath);
+            Expect(hex.Length == 64 && hex.All(c => "0123456789abcdef".Contains(c)), "sha256 hex format wrong");
+            Expect(UpdateManager.VerifySha256(zipPath, "sha256:" + hex.ToUpperInvariant(), out string actual) && actual == hex,
+                "valid GitHub sha256 digest was rejected");
+            Expect(!UpdateManager.VerifySha256(zipPath, "sha256:" + new string('0', 64), out _), "mismatched digest accepted");
+            Expect(!UpdateManager.VerifySha256(zipPath, "md5:abc", out _), "malformed digest accepted");
+
+            string updateRoot = Path.Combine(tempRoot, "update-root");
+            var staged = UpdateManager.StageUpdate(zipPath, updateRoot, new Version(9, 9, 9));
+            Expect(staged.StagingDirectory == Path.Combine(updateRoot, "staged"), "staging directory wrong");
+            Expect(File.Exists(Path.Combine(staged.StagingDirectory, "FlowWheel.exe")), "FlowWheel.exe was not staged");
+            Expect(File.Exists(Path.Combine(staged.StagingDirectory, "app.ico")), "app.ico was not staged");
+            Expect(!File.Exists(Path.Combine(staged.StagingDirectory, "README.txt")), "unexpected archive entry was extracted");
+            Expect(!File.Exists(Path.Combine(tempRoot, "evil.txt")) && !File.Exists(Path.Combine(updateRoot, "evil.txt")),
+                "crafted archive path escaped staging");
+
+            string badZip = Path.Combine(tempRoot, "bad.zip");
+            using (var archive = ZipFile.Open(badZip, ZipArchiveMode.Create))
+            {
+                var entry = archive.CreateEntry("app.ico");
+                using var s = entry.Open();
+                s.WriteByte(1);
+            }
+            bool rejected = false;
+            try { UpdateManager.StageUpdate(badZip, updateRoot); }
+            catch (InvalidDataException) { rejected = true; }
+            Expect(rejected, "package without FlowWheel.exe was accepted");
+
+            var cfg = ConfigManager.Current;
+            string oldSkipped = cfg.SkippedUpdateTag;
+            cfg.SkippedUpdateTag = "v9.9.9";
+            ConfigManager.Save();
+            string export = Path.Combine(tempRoot, "config-export.json");
+            Expect(ConfigManager.ExportTo(export, out string error), "export failed: " + error);
+            cfg.SkippedUpdateTag = "";
+            Expect(ConfigManager.ImportFrom(export, out error), "import failed: " + error);
+            Expect(cfg.SkippedUpdateTag == "v9.9.9", "skipped update tag was not persisted");
+            cfg.SkippedUpdateTag = oldSkipped;
+            ConfigManager.Save();
+
+            var nullTag = new AppConfig { SkippedUpdateTag = null!, LatestAvailableUpdateTag = null! };
+            nullTag.Normalize();
+            Expect(nullTag.SkippedUpdateTag == "" && nullTag.LatestAvailableUpdateTag == "", "null update tags were not normalized");
+        }
+        finally
+        {
+            try { if (Directory.Exists(tempRoot)) Directory.Delete(tempRoot, true); } catch { }
+        }
+    }
+
+    private static void UpdateInstallHelper()
+    {
+        string tempRoot = Path.Combine(Path.GetTempPath(), "FlowWheel.Checks-install-" + Environment.ProcessId);
+        if (Directory.Exists(tempRoot)) Directory.Delete(tempRoot, true);
+        Directory.CreateDirectory(tempRoot);
+        try
+        {
+            var staged = new StagedUpdate
+            {
+                StagingDirectory = Path.Combine(tempRoot, "it's staged"),
+                InstallDirectory = Path.Combine(tempRoot, "install dir"),
+                UpdateRoot = Path.Combine(tempRoot, "updates"),
+                VersionTag = "v9.9.9"
+            };
+            Directory.CreateDirectory(staged.InstallDirectory);
+            Expect(UpdateInstaller.TryEnsureDirectoryWritable(staged.InstallDirectory, out string probeError),
+                "writable folder probe failed: " + probeError);
+            Expect(!UpdateInstaller.TryEnsureDirectoryWritable(Path.Combine(tempRoot, "missing", "nested"), out _),
+                "non-existent folder reported writable");
+            Expect(!UpdateInstaller.TryEnsureDirectoryWritable("", out _), "empty folder reported writable");
+            Expect(Directory.Exists(UpdateInstaller.GetInstallDirectory()), "install directory does not exist");
+
+            string script = UpdateInstaller.BuildApplyScript(staged, 4242);
+            Expect(script.Contains("$targetPid = 4242"), "script lost the target process id");
+            Expect(script.Contains("it''s staged'"), "script did not escape single quotes in paths");
+            Expect(script.Contains("Copy-Item -LiteralPath $exeSrc -Destination $exeDst -Force"), "script lost the copy step");
+            Expect(script.Contains("Start-Process -FilePath $exeDst"), "script lost the relaunch step");
+            Expect(script.Contains("Remove-Item -LiteralPath $updateRoot"), "script lost update cleanup");
+
+            string updatesBase = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FlowWheel", "Updates");
+            string root = UpdateInstaller.GetUpdateRoot("v9.9.9");
+            Expect(root == Path.Combine(updatesBase, "v9.9.9"), "update root path wrong: " + root);
+            string sanitized = UpdateInstaller.GetUpdateRoot("..\\..\\bad/tag:");
+            Expect(sanitized.StartsWith(updatesBase + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase),
+                "tag traversal escaped update root: " + sanitized);
+            Expect(!sanitized.Contains(".."), "traversal dots survived tag sanitization: " + sanitized);
+        }
+        finally
+        {
+            try { Directory.Delete(tempRoot, true); } catch { }
+        }
+    }
+
+    private static void UpdateWindowStates()
+    {
+        if (System.Windows.Application.Current == null)
+        {
+            var resources = new FlowWheel.App();
+            resources.InitializeComponent();
+        }
+        var result = new UpdateManager.UpdateCheckResult
+        {
+            HasUpdate = true,
+            LatestTag = "v9.9.9",
+            LatestVersion = new Version(9, 9, 9),
+            CurrentVersion = new Version(1, 9, 3),
+            AssetName = "FlowWheel-Windows-x64.zip",
+            AssetSize = 79_447_351,
+            AssetDigest = "sha256:" + new string('a', 64),
+            AssetDownloadUrl = "https://github.com/humanfirework/FlowWheel/releases/download/v9.9.9/FlowWheel-Windows-x64.zip",
+            ReleaseNotes = "notes"
+        };
+        var window = new UpdateWindow(result);
+        var flags = BindingFlags.NonPublic | BindingFlags.Instance;
+        var applyState = typeof(UpdateWindow).GetMethod("ApplyState", flags)!;
+        var stateType = typeof(UpdateWindow).GetNestedType("UpdateUiState", BindingFlags.NonPublic)!;
+        void SetState(string name, string? message = null) =>
+            applyState.Invoke(window, new object?[] { Enum.Parse(stateType, name), message });
+
+        var skip = (System.Windows.Controls.Button)window.FindName("SkipButton")!;
+        var later = (System.Windows.Controls.Button)window.FindName("LaterButton")!;
+        var update = (System.Windows.Controls.Button)window.FindName("UpdateButton")!;
+        var cancel = (System.Windows.Controls.Button)window.FindName("CancelButton")!;
+        var release = (System.Windows.Controls.Button)window.FindName("ReleasePageButton")!;
+        var progressPanel = (System.Windows.Controls.StackPanel)window.FindName("ProgressPanel")!;
+        var status = (System.Windows.Controls.TextBlock)window.FindName("StatusText")!;
+        var detail = (System.Windows.Controls.TextBlock)window.FindName("ProgressDetailText")!;
+        const System.Windows.Visibility Vis = System.Windows.Visibility.Visible;
+        const System.Windows.Visibility Hid = System.Windows.Visibility.Collapsed;
+
+        SetState("Idle");
+        Expect(skip.Visibility == Vis && later.Visibility == Vis
+            && update.Visibility == Vis && cancel.Visibility == Hid
+            && progressPanel.Visibility == Hid, "idle update dialog actions wrong");
+
+        SetState("Downloading");
+        var onProgress = typeof(UpdateWindow).GetMethod("OnDownloadProgress", flags)!;
+        onProgress.Invoke(window, new object[] { new UpdateManager.UpdateDownloadProgress(40_000_000, 80_000_000, 2_500_000) });
+        Expect(cancel.Visibility == Vis && skip.Visibility == Hid
+            && update.Visibility == Hid, "downloading state did not swap to cancel action");
+        Expect(status.Text.Contains("50%"), "progress percentage missing from status: " + status.Text);
+        Expect(detail.Text.Contains("MB"), "progress detail missing: " + detail.Text);
+
+        SetState("Failed", "boom");
+        Expect(status.Text.Contains("boom") && release.Visibility == Vis
+            && update.Visibility == Vis, "failed state did not expose retry / release page actions");
     }
 }

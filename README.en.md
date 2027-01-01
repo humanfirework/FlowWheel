@@ -33,7 +33,7 @@
 | **Per-app control** | Blacklist / whitelist rules, per-app sensitivity and dead zone, per-app Smooth Wheel opt-out, multi-monitor sync (experimental), and clear warnings for elevated targets. |
 | **Native Fluent UI** | Built with C# / WPF / .NET 10 and [WPF-UI](https://github.com/lepoco/wpfui): Mica backdrop, light / dark / follow-system themes, FlowWheel Flyer vector mark, custom icon set, and full Chinese / English UI. |
 | **Lightweight while idle** | The tray-only path does not pre-create the full-screen overlay or load WPF-UI Fluent dictionaries. Releases ship both a **standard small build** and a **low-memory build** (~200MB idle RAM). |
-| **Local, private, open** | Settings stay on your PC — no account, telemetry or usage uploads. MIT licensed, with 33 regression check groups and dual-build automated releases. |
+| **Local, private, open** | Settings stay on your PC — no account, telemetry or usage uploads. MIT licensed, with 36 regression check groups and dual-build automated releases. |
 
 ## Screenshots
 
@@ -91,6 +91,7 @@ All screenshots are from the running v1.9.1 Windows client at 125% scaling. The 
 - **Lightweight while idle**: the tray-only path does not create the full-screen transparent overlay or load WPF-UI's Fluent dictionaries. Both are created on demand — on first scroll, or when Settings / Update first opens — cutting idle memory substantially.
 - **Overlay mascot**: original vector sprite with 8-way gem compass, spring push / overshoot, reading / drag / release expressions and a state badge; custom PNG / JPG icon supported.
 - **Configuration & diagnostics**: export / import JSON config (with automatic `config.json.bak`), open config folder, inspect hooks / elevation / performance mode, copy diagnostics, and reset everything to defaults. The update dialog uses a launcher-style illustration layout and native FlowDocument release notes with no WebView2 dependency.
+- **In-app updates**: when a new release is found you can pick “Start update”, “Remind me later” or “Skip this version”. Starting the update downloads the package inside the update window with live progress and speed, verifies its SHA-256 digest, extracts it and automatically restarts FlowWheel to replace `FlowWheel.exe` and `app.ico` — no browser detour. Failures can be retried or fall back to the release page; skipping ignores that release until a newer one appears.
 
 ## Quick start
 
@@ -145,7 +146,7 @@ scoop update flowwheel
 - If a writable portable `config.json` exists next to the executable, FlowWheel keeps using it; otherwise it uses `%APPDATA%\FlowWheel\config.json`.
 - Writes are atomic (temp file + replace); unreadable configs are backed up to `config.json.bak` before any overwrite, and missing or out-of-range values are normalised on load.
 - Settings stay local — **no accounts, behaviour telemetry or usage-data uploads**.
-- The automatic update check only reads public GitHub Releases metadata, cached for at most 24 hours after success; “Update now” opens the release page in your system browser.
+- The automatic update check only reads public GitHub Releases metadata, cached for at most 24 hours after success; the update package is downloaded from GitHub Releases only after you choose “Start update”. The download is verified against the SHA-256 digest published by GitHub before it is extracted and used to replace the program files. If the install folder is not writable or the download fails, the dialog shows the error and lets you retry or open the release page.
 - Global mouse / keyboard listeners only operate while FlowWheel runs, for triggers and hotkey capture; they never record input content.
 
 ## FAQ
@@ -193,7 +194,7 @@ FlowWheel (C# · WPF · .NET 10)
 ├─ Platform (Core/)       MouseHook · KeyboardHook · NativeMethods · PrivilegeHelper
 ├─ Themes/                Light / Dark palettes and Fluent control styles
 ├─ Resources/Languages/   zh-CN · en-US (matching keys)
-├─ tests/FlowWheel.Checks 33 headless regression check groups
+├─ tests/FlowWheel.Checks 36 headless regression check groups
 └─ tools/                 Icon generation and ICO packing tools
 ```
 
@@ -209,6 +210,7 @@ Design and verification notes:
 - [Change and verification log](docs/CHANGELOG-UI.md)
 - [Performance baseline and test report](docs/TEST-REPORT-V1.8.2.md)
 - [Splash redesign](docs/SPLASH-REDESIGN-V1.8.3.md)
+- [v1.9.3 Beta release notes and verification](docs/RELEASE-V1.9.3-BETA.md)
 - [v1.9.2 release notes and verification](docs/RELEASE-V1.9.2.md)
 - [v1.9.1 release notes and verification](docs/RELEASE-V1.9.1.md)
 - [v1.9.0 release notes and verification](docs/RELEASE-V1.9.0.md)
@@ -229,7 +231,7 @@ dotnet build FlowWheel.csproj -c Debug
 # Run in development mode
 dotnet run --project FlowWheel.csproj -c Debug
 
-# Run regression checks (33 groups)
+# Run regression checks (36 groups)
 dotnet run --project tests/FlowWheel.Checks/FlowWheel.Checks.csproj -c Debug
 
 # Low-memory build: uncompressed single file (outputs to ./publish-low-memory)

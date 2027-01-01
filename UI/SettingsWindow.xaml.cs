@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -69,8 +70,9 @@ namespace FlowWheel.UI
             var version = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version;
             if (version != null)
             {
-                VersionText.Text = $"Version {version.Major}.{version.Minor}.{version.Build}";
-                VersionLabel.Text = $"v{version.Major}.{version.Minor}.{version.Build}";
+                string betaSuffix = GetBetaSuffix();
+                VersionText.Text = $"Version {version.Major}.{version.Minor}.{version.Build}{betaSuffix}";
+                VersionLabel.Text = $"v{version.Major}.{version.Minor}.{version.Build}{betaSuffix}";
             }
 
             InitializeValues();
@@ -881,13 +883,19 @@ namespace FlowWheel.UI
                 if (r.Failure != UpdateManager.UpdateFailure.None) return;
 
                 ConfigManager.Current.LastUpdateCheckTicks = DateTime.UtcNow.Ticks;
-                ConfigManager.Current.LatestAvailableUpdateTag = r.HasUpdate ? r.LatestTag : "";
+                bool announce = r.HasUpdate && !IsUpdateSkipped(r.LatestTag);
+                ConfigManager.Current.LatestAvailableUpdateTag = announce ? r.LatestTag : "";
                 ConfigManager.Save();
-                _latestUpdateResult = r.HasUpdate ? r : null;
+                _latestUpdateResult = announce ? r : null;
                 ShowUpdateBadgeIfKnown();
             }
             catch { }
         }
+
+        /// <summary>True while the user has chosen "不更新" for this exact release tag.</summary>
+        private static bool IsUpdateSkipped(string tag) =>
+            !string.IsNullOrWhiteSpace(tag)
+            && string.Equals(ConfigManager.Current.SkippedUpdateTag?.Trim(), tag.Trim(), StringComparison.OrdinalIgnoreCase);
 
         private UpdateManager.UpdateCheckResult? _latestUpdateResult;
 
@@ -2422,11 +2430,33 @@ namespace FlowWheel.UI
                 if (r.HasUpdate)
                 {
                     var updateDialog = new UpdateWindow(r) { Owner = this };
-                    if (updateDialog.ShowDialog() == true && updateDialog.ShouldDownload)
+                    updateDialog.ShowDialog();
+                    switch (updateDialog.Outcome)
                     {
-                        var url = !string.IsNullOrWhiteSpace(r.AssetDownloadUrl) ? r.AssetDownloadUrl : r.ReleasePageUrl;
-                        // Release / asset URLs come from the GitHub API: only ever hand https links to the shell.
-                        UrlHelper.OpenExternal(url, httpsOnly: true);
+                        case UpdateDialogOutcome.UpdateReady when updateDialog.StagedUpdate is StagedUpdate staged:
+                            // The dialog already downloaded, verified and staged the package.
+                            if (System.Windows.Application.Current is FlowWheel.App app)
+                            {
+                                app.ApplyStagedUpdateAndRestart(staged);
+                            }
+                            else
+                            {
+                                UrlHelper.OpenExternal(
+                                    !string.IsNullOrWhiteSpace(r.AssetDownloadUrl) ? r.AssetDownloadUrl : r.ReleasePageUrl,
+                                    httpsOnly: true);
+                            }
+                            break;
+                        case UpdateDialogOutcome.OpenReleasePage:
+                            UrlHelper.OpenExternal(r.ReleasePageUrl, httpsOnly: true);
+                            break;
+                        case UpdateDialogOutcome.Skipped:
+                            // "不更新": stay quiet for this tag until a newer release appears.
+                            ConfigManager.Current.SkippedUpdateTag = r.LatestTag;
+                            ConfigManager.Current.LatestAvailableUpdateTag = "";
+                            ConfigManager.Save();
+                            _latestUpdateResult = null;
+                            ShowUpdateBadgeIfKnown();
+                            break;
                     }
                 }
                 else
@@ -2448,6 +2478,14 @@ namespace FlowWheel.UI
         }
 
         private string _lastDiagnosticsText = "";
+
+        /// <summary>Shows " Beta" only when the build carries a pre-release suffix such as 1.9.3-beta.1.</summary>
+        private static string GetBetaSuffix()
+        {
+            var info = typeof(SettingsWindow).Assembly
+                .GetCustomAttribute<System.Reflection.AssemblyInformationalVersionAttribute>()?.InformationalVersion;
+            return info != null && info.Contains("-beta", StringComparison.OrdinalIgnoreCase) ? " Beta" : "";
+        }
 
         private string L(string key, string fallback) => FindResource(key) as string ?? fallback;
 
@@ -2630,7 +2668,7 @@ namespace FlowWheel.UI
             DiagConfigPathText.Text = ConfigManager.ConfigFilePath;
 
             var version = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version;
-            string versionText = version == null ? "" : $"{version.Major}.{version.Minor}.{version.Build}";
+            string versionText = version == null ? "" : $"{version.Major}.{version.Minor}.{version.Build}{GetBetaSuffix()}";
             _lastDiagnosticsText = string.Join(Environment.NewLine,
                 $"FlowWheel {versionText}",
                 $"{L("DiagLabelApp", "Status")}: {DiagAppText.Text}",

@@ -527,6 +527,15 @@ namespace FlowWheel.Core
             set => SetField(ref _latestAvailableUpdateTag, value ?? "");
         }
 
+        // Last update tag the user explicitly skipped with "不更新". Auto-check stays quiet
+        // for that exact version and announces again only when a newer tag is published.
+        private string _skippedUpdateTag = "";
+        public string SkippedUpdateTag
+        {
+            get => _skippedUpdateTag;
+            set => SetField(ref _skippedUpdateTag, value ?? "");
+        }
+
         private int _iconSize = 48; // Default size
         public int IconSize 
         {
@@ -558,6 +567,8 @@ namespace FlowWheel.Core
             TriggerMode = string.Equals(TriggerMode, "Hold", StringComparison.OrdinalIgnoreCase) ? "Hold" : "Toggle";
             ToggleHotkey ??= "";
             ReadingModeHotkey ??= "";
+            LatestAvailableUpdateTag ??= "";
+            SkippedUpdateTag ??= "";
             Sensitivity = FiniteF(Sensitivity, 0.8f, 0.1f, 3f);
             SensitivityVertical = FiniteF(SensitivityVertical, 1f, 0.1f, 5f);
             SensitivityHorizontal = FiniteF(SensitivityHorizontal, 0.8f, 0.1f, 5f);

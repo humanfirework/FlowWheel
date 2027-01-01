@@ -1,6 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
+using System.IO;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
@@ -25,11 +29,32 @@ using TableRow = Markdig.Extensions.Tables.TableRow;
 
 namespace FlowWheel.UI
 {
+    public enum UpdateDialogOutcome
+    {
+        Later,
+        Skipped,
+        UpdateReady,
+        OpenReleasePage
+    }
+
     public partial class UpdateWindow : Wpf.Ui.Controls.FluentWindow
     {
-        private readonly UpdateManager.UpdateCheckResult _result;
+        private enum UpdateUiState { Idle, Downloading, Verifying, Extracting, Applying, Failed }
 
-        public bool ShouldDownload { get; private set; }
+        private readonly UpdateManager.UpdateCheckResult _result;
+        private CancellationTokenSource? _cts;
+        private bool _busy;
+        private bool _closedByUser;
+        private bool _allowProgrammaticClose;
+        private bool _applying;
+        private double _progressFraction;
+        private UpdateUiState _uiState = UpdateUiState.Idle;
+
+        /// <summary>What the dialog closed with. SettingsWindow acts on this after ShowDialog().</summary>
+        public UpdateDialogOutcome Outcome { get; private set; } = UpdateDialogOutcome.Later;
+
+        /// <summary>Set when the download, checksum check and extraction all succeeded.</summary>
+        public StagedUpdate? StagedUpdate { get; private set; }
 
         public UpdateWindow(UpdateManager.UpdateCheckResult result)
         {
@@ -52,6 +77,7 @@ namespace FlowWheel.UI
             }
 
             Loaded += OnLoaded;
+            Closing += OnWindowClosing;
         }
 
         private void OnLoaded(object sender, RoutedEventArgs e)
@@ -59,13 +85,145 @@ namespace FlowWheel.UI
             ThemeManager.SetWindowFrameTheme(this, ConfigManager.Current.IsDarkMode);
 
             string currentLabel = FindResource("UpdateCurrentLabel") as string ?? "Current:";
-            VersionInfoText.Text =
+            string versionLine =
                 $"{_result.LatestTag}  ·  {currentLabel} v{_result.CurrentVersion.Major}.{_result.CurrentVersion.Minor}.{_result.CurrentVersion.Build}";
+            if (_result.AssetSize > 0)
+            {
+                versionLine += $"  ·  {string.Format(S("UpdatePackageSizeLabel", "Package {0}"), FormatBytes(_result.AssetSize))}";
+            }
+            VersionInfoText.Text = versionLine;
 
             string markdown = string.IsNullOrWhiteSpace(_result.ReleaseNotes)
                 ? (FindResource("UpdateNoNotes") as string ?? "No release notes.")
                 : _result.ReleaseNotes;
             ShowNotes(markdown);
+            ApplyState(UpdateUiState.Idle);
+        }
+
+        private string S(string key, string fallback) => FindResource(key) as string ?? fallback;
+
+        private static string FormatBytes(long bytes)
+        {
+            if (bytes >= 1024L * 1024 * 1024) return $"{bytes / 1073741824.0:F2} GB";
+            if (bytes >= 1024L * 1024) return $"{bytes / 1048576.0:F1} MB";
+            if (bytes >= 1024) return $"{bytes / 1024.0:F0} KB";
+            return $"{bytes} B";
+        }
+
+        private void OnWindowClosing(object? sender, CancelEventArgs e)
+        {
+            if (_allowProgrammaticClose) return;
+            if (_applying)
+            {
+                // The helper is about to replace the exe; finishing the restart must not be interrupted.
+                e.Cancel = true;
+                return;
+            }
+            _closedByUser = true;
+            Outcome = UpdateDialogOutcome.Later;
+            try { _cts?.Cancel(); } catch { }
+        }
+
+        private void ApplyState(UpdateUiState state, string? message = null)
+        {
+            _uiState = state;
+            bool failed = state == UpdateUiState.Failed;
+            StatusOkIcon.Visibility = failed ? Visibility.Collapsed : Visibility.Visible;
+            StatusErrorIcon.Visibility = failed ? Visibility.Visible : Visibility.Collapsed;
+            StatusText.Foreground = (Brush)FindResource(failed ? "Brush.Danger" : "Brush.Text.Primary");
+
+            bool showProgress = state is UpdateUiState.Downloading or UpdateUiState.Verifying
+                or UpdateUiState.Extracting or UpdateUiState.Applying;
+            ProgressPanel.Visibility = showProgress ? Visibility.Visible : Visibility.Collapsed;
+
+            SkipButton.Visibility = state == UpdateUiState.Idle ? Visibility.Visible : Visibility.Collapsed;
+            LaterButton.Visibility = state is UpdateUiState.Idle or UpdateUiState.Failed ? Visibility.Visible : Visibility.Collapsed;
+            UpdateButton.Visibility = state is UpdateUiState.Idle or UpdateUiState.Failed ? Visibility.Visible : Visibility.Collapsed;
+            ReleasePageButton.Visibility = failed ? Visibility.Visible : Visibility.Collapsed;
+            CancelButton.Visibility = state == UpdateUiState.Downloading ? Visibility.Visible : Visibility.Collapsed;
+
+            string title;
+            string status;
+            switch (state)
+            {
+                case UpdateUiState.Downloading:
+                    title = S("UpdateTitleDownloading", "Downloading update");
+                    status = string.Format(S("UpdateDownloadingFormat", "Downloading update... {0}%"),
+                        (int)Math.Round(_progressFraction * 100));
+                    break;
+                case UpdateUiState.Verifying:
+                    title = S("UpdateTitlePreparing", "Preparing update");
+                    status = S("UpdateVerifyingStatus", "Verifying update package...");
+                    break;
+                case UpdateUiState.Extracting:
+                    title = S("UpdateTitlePreparing", "Preparing update");
+                    status = S("UpdateExtractingStatus", "Extracting and preparing update...");
+                    break;
+                case UpdateUiState.Applying:
+                    title = S("UpdateTitleApplying", "Update ready");
+                    status = S("UpdateApplyingStatus", "Update ready - restarting FlowWheel to finish...");
+                    break;
+                case UpdateUiState.Failed:
+                    title = S("UpdateTitleFailed", "Update failed");
+                    status = message ?? S("UpdateFailed", "Update failed");
+                    break;
+                default:
+                    title = S("UpdateAvailableTitle", "Update Available");
+                    status = S("UpdateReadyStatus", "Update ready");
+                    break;
+            }
+
+            TitleText.Text = title;
+            StatusText.Text = status;
+            if (DialogTitleBar != null) DialogTitleBar.Title = title;
+            Title = title;
+            UpdateButton.Content = state == UpdateUiState.Failed
+                ? S("BtnUpdateRetry", "Retry")
+                : S("BtnUpdateNow", "Start update");
+
+            if (state == UpdateUiState.Downloading) SetProgress(_progressFraction);
+            else if (showProgress) SetProgress(1.0);
+            else SetProgress(0);
+        }
+
+        private void SetProgress(double fraction)
+        {
+            _progressFraction = Math.Clamp(fraction, 0.0, 1.0);
+            UpdateProgressFill();
+        }
+
+        private void UpdateProgressFill()
+        {
+            if (ProgressTrack == null || ProgressFill == null) return;
+            double trackWidth = ProgressTrack.ActualWidth;
+            if (trackWidth <= 0 || double.IsNaN(trackWidth)) return;
+            ProgressFill.Width = Math.Max(0, Math.Min(trackWidth, trackWidth * _progressFraction));
+        }
+
+        private void ProgressTrack_SizeChanged(object sender, SizeChangedEventArgs e) => UpdateProgressFill();
+
+        private void OnDownloadProgress(UpdateManager.UpdateDownloadProgress progress)
+        {
+            // Progress<T> posts to the dispatcher asynchronously; late callbacks must not
+            // overwrite a newer state (canceled, verifying, failed, ...).
+            if (_closedByUser || _uiState != UpdateUiState.Downloading) return;
+            SetProgress(progress.Fraction);
+            if (StatusText != null)
+            {
+                StatusText.Text = string.Format(S("UpdateDownloadingFormat", "Downloading update... {0}%"),
+                    (int)Math.Round(progress.Fraction * 100));
+            }
+            if (ProgressDetailText != null)
+            {
+                string totalText = progress.TotalBytes > 0 ? FormatBytes(progress.TotalBytes) : "?";
+                ProgressDetailText.Text = string.Format(S("UpdateDownloadDetailFormat", "{0} / {1}"),
+                    FormatBytes(progress.BytesReceived), totalText);
+            }
+            if (ProgressSpeedText != null)
+            {
+                ProgressSpeedText.Text = string.Format(S("UpdateDownloadSpeedFormat", "{0}/s"),
+                    FormatBytes((long)Math.Max(0, progress.BytesPerSecond)));
+            }
         }
 
         private void ShowNotes(string markdown)
@@ -444,17 +602,145 @@ namespace FlowWheel.UI
             UrlHelper.OpenExternal(e.Uri.AbsoluteUri, httpsOnly: false);
         }
 
-        private void UpdateButton_Click(object sender, RoutedEventArgs e)
+        private async void UpdateButton_Click(object sender, RoutedEventArgs e)
         {
-            ShouldDownload = true;
-            DialogResult = true;
-            Close();
+            await StartUpdateAsync();
+        }
+
+        private async Task StartUpdateAsync()
+        {
+            if (_busy || _closedByUser) return;
+            if (string.IsNullOrWhiteSpace(_result.AssetDownloadUrl))
+            {
+                ApplyState(UpdateUiState.Failed,
+                    S("UpdateErrNoAsset", "No downloadable update package was found. Use the release page instead."));
+                return;
+            }
+            if (!UpdateInstaller.TryEnsureDirectoryWritable(UpdateInstaller.GetInstallDirectory(), out _))
+            {
+                ApplyState(UpdateUiState.Failed,
+                    S("UpdateErrInstallDir", "Cannot write to the FlowWheel folder. Run FlowWheel as administrator and retry, or download from the release page."));
+                return;
+            }
+
+            _busy = true;
+            _cts = new CancellationTokenSource();
+            var ct = _cts.Token;
+            string updateRoot = UpdateInstaller.GetUpdateRoot(_result.LatestTag);
+            string zipPath = Path.Combine(updateRoot, "FlowWheel-Windows-x64.zip");
+            try
+            {
+                SetProgress(0);
+                ApplyState(UpdateUiState.Downloading);
+                OnDownloadProgress(new UpdateManager.UpdateDownloadProgress(0, _result.AssetSize, 0));
+
+                bool havePackage = false;
+                if (File.Exists(zipPath) && !string.IsNullOrWhiteSpace(_result.AssetDigest))
+                {
+                    // Reuse a complete earlier download for the same tag if its hash still matches.
+                    havePackage = await Task.Run(() => UpdateManager.VerifySha256(zipPath, _result.AssetDigest, out _), ct);
+                    if (!havePackage)
+                    {
+                        try { File.Delete(zipPath); } catch { }
+                    }
+                }
+
+                if (!havePackage)
+                {
+                    var progress = new Progress<UpdateManager.UpdateDownloadProgress>(OnDownloadProgress);
+                    await UpdateManager.DownloadUpdateAsync(_result, zipPath, progress, ct);
+                }
+
+                ct.ThrowIfCancellationRequested();
+                if (!string.IsNullOrWhiteSpace(_result.AssetDigest))
+                {
+                    ApplyState(UpdateUiState.Verifying);
+                    bool verified = await Task.Run(() => UpdateManager.VerifySha256(zipPath, _result.AssetDigest, out _), ct);
+                    if (!verified)
+                        throw new InvalidDataException(S("UpdateErrChecksum", "The update package did not pass verification. Please retry."));
+                }
+
+                ct.ThrowIfCancellationRequested();
+                ApplyState(UpdateUiState.Extracting);
+                StagedUpdate staged;
+                try
+                {
+                    staged = await Task.Run(() => UpdateManager.StageUpdate(zipPath, updateRoot, _result.LatestVersion), ct);
+                }
+                catch (UpdateManager.UpdateVersionMismatchException)
+                {
+                    throw new InvalidDataException(S("UpdateErrVersion", "The update package version does not match this release."));
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    throw new InvalidDataException(string.Format(
+                        S("UpdateErrExtract", "The update package could not be extracted: {0}"), ex.Message));
+                }
+                StagedUpdate = staged;
+
+                _busy = false;
+                _applying = true;
+                ApplyState(UpdateUiState.Applying);
+                await Task.Delay(900);
+
+                _allowProgrammaticClose = true;
+                Outcome = UpdateDialogOutcome.UpdateReady;
+                try { DialogResult = true; } catch { }
+                Close();
+            }
+            catch (OperationCanceledException)
+            {
+                _busy = false;
+                if (!_closedByUser) ApplyState(UpdateUiState.Idle);
+            }
+            catch (InvalidDataException ex)
+            {
+                _busy = false;
+                if (!_closedByUser) ApplyState(UpdateUiState.Failed, ex.Message);
+            }
+            catch (Exception ex)
+            {
+                _busy = false;
+                if (!_closedByUser)
+                {
+                    ApplyState(UpdateUiState.Failed,
+                        string.Format(S("UpdateErrDownload", "Download failed: {0}"), ex.Message));
+                }
+            }
+            finally
+            {
+                _cts?.Dispose();
+                _cts = null;
+            }
+        }
+
+        private void CancelButton_Click(object sender, RoutedEventArgs e)
+        {
+            try { _cts?.Cancel(); } catch { }
+        }
+
+        private void SkipButton_Click(object sender, RoutedEventArgs e)
+        {
+            Outcome = UpdateDialogOutcome.Skipped;
+            CloseWithResult(false);
         }
 
         private void LaterButton_Click(object sender, RoutedEventArgs e)
         {
-            ShouldDownload = false;
-            DialogResult = false;
+            Outcome = UpdateDialogOutcome.Later;
+            CloseWithResult(false);
+        }
+
+        private void ReleasePageButton_Click(object sender, RoutedEventArgs e)
+        {
+            Outcome = UpdateDialogOutcome.OpenReleasePage;
+            CloseWithResult(false);
+        }
+
+        private void CloseWithResult(bool result)
+        {
+            _allowProgrammaticClose = true;
+            try { DialogResult = result; } catch { }
             Close();
         }
     }

@@ -157,8 +157,8 @@
     <s:String x:Key="ReadingModeHotkeyTip">💡 You can change the reading mode hotkey in the Shortcuts settings</s:String>
     <s:String x:Key="UpdateAvailableTitle">Update Available</s:String>
     <s:String x:Key="UpdateContentLabel">What's new:</s:String>
-    <s:String x:Key="BtnUpdateNow">Update now</s:String>
-    <s:String x:Key="BtnUpdateLater">Later</s:String>
+    <s:String x:Key="BtnUpdateNow">Start update</s:String>
+    <s:String x:Key="BtnUpdateLater">Remind me later</s:String>
 
     <!-- Filtering -->
     <s:String x:Key="RadioBlacklist">Blacklist (Block selected)</s:String>
@@ -210,7 +210,7 @@
     <s:String x:Key="UpdateErrorTimeout">The update check timed out before GitHub responded (10 seconds). Check your connection and try again.</s:String>
     <s:String x:Key="UpdateErrorFailure">Update check failed: {0}</s:String>
     <!-- Update badge & per-app profile editor -->
-    <s:String x:Key="UpdateAvailableBadge">New version {0} available — click "Check for Updates"</s:String>
+    <s:String x:Key="UpdateAvailableBadge">New version {0} available — click "Check for Updates" to download and install it here</s:String>
     <s:String x:Key="DescProfileEditor">Select an app in the list above to override its scroll settings</s:String>
     <s:String x:Key="LabelProfileCustom">Use custom settings</s:String>
     <s:String x:Key="DescProfileCustom">When on, this app uses the speed and dead zone below. In blacklist mode it is also allowed as an exception.</s:String>
@@ -249,7 +249,31 @@
     <s:String x:Key="UpdateFailed">Failed to check for updates:</s:String>
     <s:String x:Key="UpdateCurrentLabel">Current:</s:String>
     <s:String x:Key="UpdateNoNotes">No release notes.</s:String>
-    <s:String x:Key="UpdateReadyStatus">Update ready</s:String>
+    <s:String x:Key="UpdateReadyStatus">Update ready — download and install right here</s:String>
+    <!-- In-app updater -->
+    <s:String x:Key="BtnUpdateSkip">Skip this version</s:String>
+    <s:String x:Key="BtnUpdateSkipTip">Stop reminding me about this version. You'll be notified again when a newer release is out.</s:String>
+    <s:String x:Key="BtnUpdateRetry">Retry</s:String>
+    <s:String x:Key="BtnUpdateCancel">Cancel download</s:String>
+    <s:String x:Key="BtnUpdateGoToRelease">Trouble downloading? Open the release page</s:String>
+    <s:String x:Key="UpdateTitleDownloading">Downloading update</s:String>
+    <s:String x:Key="UpdateTitlePreparing">Preparing update</s:String>
+    <s:String x:Key="UpdateTitleApplying">Update ready</s:String>
+    <s:String x:Key="UpdateTitleFailed">Update failed</s:String>
+    <s:String x:Key="UpdateDownloadingFormat">Downloading update... {0}%</s:String>
+    <s:String x:Key="UpdateVerifyingStatus">Verifying update package...</s:String>
+    <s:String x:Key="UpdateExtractingStatus">Extracting and preparing update...</s:String>
+    <s:String x:Key="UpdateApplyingStatus">Update ready - restarting FlowWheel to finish...</s:String>
+    <s:String x:Key="UpdatePackageSizeLabel">Package {0}</s:String>
+    <s:String x:Key="UpdateDownloadDetailFormat">{0} / {1}</s:String>
+    <s:String x:Key="UpdateDownloadSpeedFormat">{0}/s</s:String>
+    <s:String x:Key="UpdateErrNoAsset">No downloadable update package was found. Please use the release page.</s:String>
+    <s:String x:Key="UpdateErrChecksum">The update package did not pass verification. Please retry.</s:String>
+    <s:String x:Key="UpdateErrVersion">The update package version does not match this release. Please retry.</s:String>
+    <s:String x:Key="UpdateErrExtract">The update package could not be extracted: {0}</s:String>
+    <s:String x:Key="UpdateErrDownload">Download failed: {0}</s:String>
+    <s:String x:Key="UpdateErrInstallDir">Cannot write to the FlowWheel folder. Run FlowWheel as administrator and retry, or download from the release page.</s:String>
+    <s:String x:Key="UpdateErrLaunch">Could not start the update helper: {0}</s:String>
     <s:String x:Key="ErrorTitle">Error</s:String>
     <s:String x:Key="SplashTagline">Smooth scrolling, free &amp; open source</s:String>
     <s:String x:Key="SplashReady">Ready</s:String>

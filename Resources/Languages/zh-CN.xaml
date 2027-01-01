@@ -157,8 +157,8 @@
     <s:String x:Key="ReadingModeHotkeyTip">💡 可以在快捷键设置中修改阅读模式启动快捷键</s:String>
     <s:String x:Key="UpdateAvailableTitle">发现新版本</s:String>
     <s:String x:Key="UpdateContentLabel">更新内容：</s:String>
-    <s:String x:Key="BtnUpdateNow">立即更新</s:String>
-    <s:String x:Key="BtnUpdateLater">稍后</s:String>
+    <s:String x:Key="BtnUpdateNow">开始更新</s:String>
+    <s:String x:Key="BtnUpdateLater">稍后更新</s:String>
 
     <!-- Filtering -->
     <s:String x:Key="RadioBlacklist">黑名单 (屏蔽以下)</s:String>
@@ -210,7 +210,7 @@
     <s:String x:Key="UpdateErrorTimeout">更新检查超时（10 秒内未收到 GitHub 响应），请检查网络后重试。</s:String>
     <s:String x:Key="UpdateErrorFailure">更新检查失败：{0}</s:String>
     <!-- Update badge & per-app profile editor -->
-    <s:String x:Key="UpdateAvailableBadge">发现新版本 {0}，点击"检查更新"查看</s:String>
+    <s:String x:Key="UpdateAvailableBadge">发现新版本 {0}，点击「检查更新」在应用内下载安装</s:String>
     <s:String x:Key="DescProfileEditor">在上方列表中选中应用后，可为它单独配置滚动参数</s:String>
     <s:String x:Key="LabelProfileCustom">使用自定义参数</s:String>
     <s:String x:Key="DescProfileCustom">开启后该应用使用下面的独立速度与死区；在应用黑名单中会作为允许滚动的例外</s:String>
@@ -249,7 +249,31 @@
     <s:String x:Key="UpdateFailed">检查更新失败：</s:String>
     <s:String x:Key="UpdateCurrentLabel">当前版本：</s:String>
     <s:String x:Key="UpdateNoNotes">暂无更新说明。</s:String>
-    <s:String x:Key="UpdateReadyStatus">新版本已就绪</s:String>
+    <s:String x:Key="UpdateReadyStatus">新版本已就绪，可在应用内直接下载并自动安装</s:String>
+    <!-- In-app updater -->
+    <s:String x:Key="BtnUpdateSkip">不更新</s:String>
+    <s:String x:Key="BtnUpdateSkipTip">不再提示这个版本；有更新版本发布时会再次提醒</s:String>
+    <s:String x:Key="BtnUpdateRetry">重试</s:String>
+    <s:String x:Key="BtnUpdateCancel">取消下载</s:String>
+    <s:String x:Key="BtnUpdateGoToRelease">打不开？前往发布页手动下载</s:String>
+    <s:String x:Key="UpdateTitleDownloading">正在下载更新</s:String>
+    <s:String x:Key="UpdateTitlePreparing">正在准备更新</s:String>
+    <s:String x:Key="UpdateTitleApplying">更新已就绪</s:String>
+    <s:String x:Key="UpdateTitleFailed">更新失败</s:String>
+    <s:String x:Key="UpdateDownloadingFormat">正在下载更新… {0}%</s:String>
+    <s:String x:Key="UpdateVerifyingStatus">正在校验更新包…</s:String>
+    <s:String x:Key="UpdateExtractingStatus">正在解压并准备更新…</s:String>
+    <s:String x:Key="UpdateApplyingStatus">更新已就绪，正在重启 FlowWheel 完成更新…</s:String>
+    <s:String x:Key="UpdatePackageSizeLabel">更新包 {0}</s:String>
+    <s:String x:Key="UpdateDownloadDetailFormat">{0} / {1}</s:String>
+    <s:String x:Key="UpdateDownloadSpeedFormat">{0}/s</s:String>
+    <s:String x:Key="UpdateErrNoAsset">没有找到可下载的更新包，请前往发布页手动下载。</s:String>
+    <s:String x:Key="UpdateErrChecksum">更新包校验失败，请重试。</s:String>
+    <s:String x:Key="UpdateErrVersion">更新包版本与目标版本不一致，请重试。</s:String>
+    <s:String x:Key="UpdateErrExtract">更新包无法解压或内容不完整：{0}</s:String>
+    <s:String x:Key="UpdateErrDownload">下载失败：{0}</s:String>
+    <s:String x:Key="UpdateErrInstallDir">无法写入 FlowWheel 所在目录，请以管理员身份运行后重试，或前往发布页手动下载。</s:String>
+    <s:String x:Key="UpdateErrLaunch">无法启动更新程序：{0}</s:String>
     <s:String x:Key="ErrorTitle">错误</s:String>
     <s:String x:Key="SplashTagline">顺滑滚屏，免费且开源</s:String>
     <s:String x:Key="SplashReady">准备就绪</s:String>

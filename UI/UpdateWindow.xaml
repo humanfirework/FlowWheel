@@ -20,7 +20,7 @@
             <RowDefinition Height="38"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
-        <ui:TitleBar Grid.Row="0" Title="{DynamicResource UpdateAvailableTitle}" ShowMinimize="False" ShowMaximize="False" ShowClose="True"/>
+        <ui:TitleBar x:Name="DialogTitleBar" Grid.Row="0" Title="{DynamicResource UpdateAvailableTitle}" ShowMinimize="False" ShowMaximize="False" ShowClose="True"/>
 
         <Grid Grid.Row="1">
             <Grid.ColumnDefinitions>
@@ -67,7 +67,7 @@
                 </Grid>
             </Border>
 
-            <!-- Right: version, ready status, release notes and actions -->
+            <!-- Right: version, live status / download progress, release notes and actions -->
             <Grid Grid.Column="1" Margin="30,16,30,24">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
@@ -87,16 +87,46 @@
                            FontSize="13.5" Foreground="{DynamicResource Brush.Text.Secondary}"
                            Margin="0,8,0,0"/>
 
-                <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,16,0,16">
-                    <Grid Width="24" Height="24" Margin="0,0,10,0" VerticalAlignment="Center">
-                        <Ellipse Stroke="{DynamicResource Brush.Accent}" StrokeThickness="1.6"/>
-                        <Path Width="11" Height="10" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"
-                              Data="M 0.08,0.55 L 0.4,0.86 L 0.93,0.12"
-                              Stroke="{DynamicResource Brush.Accent}" StrokeThickness="1.9"
-                              StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
-                    </Grid>
-                    <TextBlock Text="{DynamicResource UpdateReadyStatus}" FontSize="15.5" FontWeight="Medium"
-                               Foreground="{DynamicResource Brush.Text.Primary}" VerticalAlignment="Center"/>
+                <StackPanel Grid.Row="2" Margin="0,14,0,14">
+                    <StackPanel Orientation="Horizontal">
+                        <Grid x:Name="StatusOkIcon" Width="24" Height="24" Margin="0,0,10,0" VerticalAlignment="Center">
+                            <Ellipse Stroke="{DynamicResource Brush.Accent}" StrokeThickness="1.6"/>
+                            <Path Width="11" Height="10" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                  Data="M 0.08,0.55 L 0.4,0.86 L 0.93,0.12"
+                                  Stroke="{DynamicResource Brush.Accent}" StrokeThickness="1.9"
+                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+                        </Grid>
+                        <Grid x:Name="StatusErrorIcon" Width="24" Height="24" Margin="0,0,10,0" VerticalAlignment="Center" Visibility="Collapsed">
+                            <Ellipse Stroke="{DynamicResource Brush.Danger}" StrokeThickness="1.6"/>
+                            <Path Width="9" Height="9" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                  Data="M 0.15,0.15 L 0.85,0.85 M 0.85,0.15 L 0.15,0.85"
+                                  Stroke="{DynamicResource Brush.Danger}" StrokeThickness="1.9"
+                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                        </Grid>
+                        <TextBlock x:Name="StatusText" Text="{DynamicResource UpdateReadyStatus}"
+                                   FontSize="15" FontWeight="Medium"
+                                   Foreground="{DynamicResource Brush.Text.Primary}"
+                                   VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="430"/>
+                    </StackPanel>
+
+                    <StackPanel x:Name="ProgressPanel" Visibility="Collapsed" Margin="34,12,0,0">
+                        <Border x:Name="ProgressTrack" Height="8" CornerRadius="4"
+                                Background="{DynamicResource Brush.Border}" ClipToBounds="True"
+                                SizeChanged="ProgressTrack_SizeChanged">
+                            <Border x:Name="ProgressFill" Width="0" HorizontalAlignment="Left" CornerRadius="4"
+                                    Background="{DynamicResource Brush.Accent}"/>
+                        </Border>
+                        <Grid Margin="0,8,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock x:Name="ProgressDetailText" Grid.Column="0" FontSize="12"
+                                       Foreground="{DynamicResource Brush.Text.Secondary}"/>
+                            <TextBlock x:Name="ProgressSpeedText" Grid.Column="1" FontSize="12"
+                                       Foreground="{DynamicResource Brush.Text.Tertiary}" Margin="12,0,0,0"/>
+                        </Grid>
+                    </StackPanel>
                 </StackPanel>
 
                 <Grid Grid.Row="3">
@@ -131,11 +161,32 @@
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
 
-                    <TextBlock Grid.Column="0" Text="{DynamicResource SplashTagline}"
-                               FontSize="12" Foreground="{DynamicResource Brush.Text.Tertiary}"
-                               VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,12,0"/>
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button x:Name="SkipButton"
+                                Content="{DynamicResource BtnUpdateSkip}"
+                                Style="{StaticResource ModernButton}"
+                                Background="Transparent" BorderThickness="0"
+                                Foreground="{DynamicResource Brush.Text.Secondary}"
+                                Height="42" Padding="12,0" Margin="-8,0,0,0"
+                                ToolTip="{DynamicResource BtnUpdateSkipTip}"
+                                Click="SkipButton_Click"/>
+                        <Button x:Name="ReleasePageButton"
+                                Content="{DynamicResource BtnUpdateGoToRelease}"
+                                Style="{StaticResource ModernButton}"
+                                Background="Transparent" BorderThickness="0"
+                                Foreground="{DynamicResource Brush.Text.Secondary}"
+                                Height="42" Padding="12,0" Margin="-8,0,0,0"
+                                Visibility="Collapsed"
+                                Click="ReleasePageButton_Click"/>
+                    </StackPanel>
 
                     <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right">
+                        <Button x:Name="CancelButton"
+                                Content="{DynamicResource BtnUpdateCancel}"
+                                Style="{StaticResource ModernButton}"
+                                Height="42" Padding="20,0" Margin="0,0,10,0"
+                                Visibility="Collapsed"
+                                Click="CancelButton_Click"/>
                         <Button x:Name="LaterButton"
                                 Content="{DynamicResource BtnUpdateLater}"
                                 Style="{StaticResource ModernButton}"
