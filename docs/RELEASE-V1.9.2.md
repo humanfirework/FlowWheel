@@ -61,3 +61,12 @@
 4. 打包 `FlowWheel-Windows-x64.zip` 与 `FlowWheel-Windows-x64-low-memory.zip` 两个资产
 5. 创建 GitHub Release（更新说明包含解决 Issue #18 的「松手即停」）并上传两个资产
 6. 计算小体积 zip 的 SHA256，更新 `flowwheel.json` 的 `version / hash / url` 并提交回 `main`
+
+## 实际发布结果
+
+- GitHub Actions 构建成功（tag `v1.9.2`），GitHub Release 已发布并标记为 Latest，更新说明包含「解决了 #18」。
+- 两个资产均已上传：
+  - `FlowWheel-Windows-x64.zip`（小体积版）：79,447,351 字节
+  - `FlowWheel-Windows-x64-low-memory.zip`（低内存版）：81,876,606 字节
+- `flowwheel.json` 已由 CI 更新为 `1.9.2`，SHA256 `A054092159BD85199E01267C5E696BA059577C064905ECEEF41114CE14B808E0`（提交 `d0d7c5e`）。
+- Issue #18 已回复使用步骤并关闭为 completed。
